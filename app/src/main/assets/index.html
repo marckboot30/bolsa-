@@ -1728,7 +1728,7 @@ function syncTurnos() {
   const tpl = mapW({ id: "BTCUSDT", tf: "15m", src: "binance", robot: true }); ["id", "tf", "name", "strat", "stratName", "exit"].forEach(k => delete tpl[k]);
   Android.setTurnos(JSON.stringify({ on: !!cfg.turnos, days: cfg.turnoDays || 15, minHit: 75, minFreq: cfg.minFreq != null ? cfg.minFreq : 1, topN: topNv(),
     quote: cfg.repQuote || "USDT", coins: assets().filter(a => a.crypto && a.id.endsWith(cfg.repQuote || "USDT")).map(a => ({ id: a.id, name: parts(a).t })),
-    tfs: ["5m", "15m", "30m", "60m"], strats: optStrats().filter(s => !s.intradayOnly), tpl, vigiaTop: cfg.vigiaTop !== false,
+    tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly), tpl, vigiaTop: cfg.vigiaTop !== false,
     pins: (cfg.pins || []).map(p => ({ id: p.id, tf: p.tf, name: p.name, exit: moneyExit() ? "money" : p.exit, st: STRATS.find(x => x.id === p.strat) })).filter(p => p.st),
     exits: moneyExit() ? ["money"] : ["auto", "atr", "atr2"], tpPct: (moneyExit() || {}).tpPct || 0, slPct: (moneyExit() || {}).slPct || 0 }));
 }

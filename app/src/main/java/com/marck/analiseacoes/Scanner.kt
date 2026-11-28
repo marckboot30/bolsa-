@@ -58,6 +58,16 @@ object Scanner {
         return out
     }
 
+    /** Tempos que a Binance não tem prontos (10, 20, 40 min): junta candles de 5 min. */
+    private fun aggregate(base: List<Candle>, min: Int): List<Candle> {
+        val p = min * 60L; val out = ArrayList<Candle>(); var bt = Long.MIN_VALUE; var o = 0.0; var h = 0.0; var l = 0.0; var c = 0.0
+        for (x in base) { val b = x.t / p * p
+            if (b != bt) { if (bt != Long.MIN_VALUE) out.add(Candle(bt, o, h, l, c)); bt = b; o = x.o; h = x.h; l = x.l; c = x.c }
+            else { h = maxOf(h, x.h); l = minOf(l, x.l); c = x.c } }
+        if (bt != Long.MIN_VALUE) out.add(Candle(bt, o, h, l, c)); return out
+    }
+    private val BUILT = setOf("10m", "20m", "40m")
+
     /** Roda o relatório. [progress] recebe um texto curto do andamento. */
     fun run(ctx: Context, get: (String) -> String, progress: (String) -> Unit = {}): JSONObject = run(ctx, get, cfg(ctx), 0, progress)
 
@@ -71,9 +81,16 @@ object Scanner {
         val all = ArrayList<JSONObject>(); var tested = 0
         for (ci in 0 until coins.length()) {
             val coin = coins.getJSONObject(ci); val id = coin.getString("id")
+            var base5: List<Candle>? = null // 5 min baixado uma vez por cripto e reaproveitado para 10/20/40 min
             for (ti in 0 until tfs.length()) {
                 val tf = tfs.getString(ti); progress("${coin.optString("name", id)} · $tf")
-                val cs = runCatching { klines(get, id, tf, days) }.getOrNull() ?: continue
+                val cs = runCatching {
+                    // com 10/20/40 min na lista, o 5 min vem com 7 dias a mais (aquecimento das médias do 40 min) e serve para todos
+                    val extra = if ((0 until tfs.length()).any { tfs.getString(it) in BUILT }) 7 else 0
+                    if (tf in BUILT) { if (base5 == null) base5 = klines(get, id, "5m", (if (days > 0) days else 3) + 7); aggregate(base5!!, mins(tf)) }
+                    else if (tf == "5m") klines(get, id, "5m", if (days > 0) days + extra else 0).also { base5 = it }
+                    else klines(get, id, tf, days)
+                }.getOrNull() ?: continue
                 if (cs.size < 300) continue
                 if (cs.last().t < System.currentTimeMillis() / 1000 - 2 * 86400) continue // par parado (saiu da Binance): não analisa
                 var start = 200
