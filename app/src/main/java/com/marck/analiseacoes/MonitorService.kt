@@ -174,6 +174,7 @@ class MonitorService : Service() {
     // ---------------- sinais ----------------
     private fun check(w: Watch) {
         val cs = candles(w); if (cs.size < w.slow + 3) return
+        if (w.src == "binance" && cs.last().t < System.currentTimeMillis() / 1000 - 2 * 86400) return // par parado na Binance: não opera
         val k = cs.size - 1; val c = cs[k]
         if (w.robot) { Broker.beat(this, w.id, w.tf); if (w.src == "binance") { robotWatchOco(w); runCatching { trail(w, cs) } } }
         val tfName = when (w.tf) { "60m" -> "1 hora"; "1d" -> "diário"; else -> w.tf.removeSuffix("m") + " min" }

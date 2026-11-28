@@ -75,6 +75,7 @@ object Scanner {
                 val tf = tfs.getString(ti); progress("${coin.optString("name", id)} · $tf")
                 val cs = runCatching { klines(get, id, tf, days) }.getOrNull() ?: continue
                 if (cs.size < 300) continue
+                if (cs.last().t < System.currentTimeMillis() / 1000 - 2 * 86400) continue // par parado (saiu da Binance): não analisa
                 var start = 200
                 if (days > 0) { val t0 = cs.last().t - days * 86400L; val i0 = cs.indexOfFirst { it.t >= t0 }; if (i0 > start) start = i0 }
                 val span = (cs.last().t - cs[start].t) / 86400.0
