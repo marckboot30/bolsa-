@@ -69,7 +69,6 @@ object Broker {
         if (method == "POST" || method == "DELETE") c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
         val code = c.responseCode
         val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-        c.disconnect()
         if (code >= 400) {
             val j = runCatching { JSONObject(body) }.getOrNull()
             throw BinanceError(j?.optInt("code", code) ?: code, traduz(j?.optInt("code", 0) ?: 0, j?.optString("msg") ?: "HTTP $code"))

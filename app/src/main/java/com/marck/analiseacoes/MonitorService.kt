@@ -105,7 +105,6 @@ class MonitorService : Service() {
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AnaliseAcoes/1.0")
         val body = c.inputStream.bufferedReader().use { it.readText() }
-        c.disconnect()
         return body
     }
 

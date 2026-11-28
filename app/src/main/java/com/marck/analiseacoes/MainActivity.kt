@@ -78,7 +78,7 @@ class MainActivity : Activity() {
                     c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AnaliseAcoes/1.0")
                     val code = c.responseCode
                     val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                    c.disconnect()
+                    // sem disconnect(): a conexão fica aberta e é reaproveitada (não refaz a conexão segura a cada gráfico)
                     ok = code < 400
                     payload = if (ok) Base64.encodeToString(body.toByteArray(), Base64.NO_WRAP) else "HTTP $code"
                 } catch (e: Exception) {
