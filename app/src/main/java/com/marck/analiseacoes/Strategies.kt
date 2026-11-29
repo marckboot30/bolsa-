@@ -200,6 +200,15 @@ object Strategies {
                     if (!lo.isNaN() && x.l < lo && x.c > lo && x.c > x.o) d[i] = 1
                     else if (!hi.isNaN() && x.h > hi && x.c < hi && x.c < x.o) d[i] = -1 }
             }
+            "fibday" -> { // dia de alta (mínima antes da máxima): recuo até 50%–61,8% da faixa do dia e fechou acima do 61,8%
+                val A = atr(cs, 14); var day = Long.MIN_VALUE; var hi = Double.NEGATIVE_INFINITY; var lo = Double.POSITIVE_INFINITY; var ih = -1; var il = -1; var cnt = 0
+                for (i in 0 until n) { val x = cs[i]; val dk = dayOf(x.t)
+                    if (dk != day) { day = dk; hi = Double.NEGATIVE_INFINITY; lo = Double.POSITIVE_INFINITY; ih = -1; il = -1; cnt = 0 }
+                    if (cnt >= 6 && il >= 0 && ih > il) { val r = hi - lo; val a = if (A[i].isNaN()) x.h - x.l else A[i]
+                        if (r >= 1.5 * a) { val l50 = hi - 0.5 * r; val l618 = hi - 0.618 * r; val l786 = hi - 0.786 * r
+                            if (x.l <= l50 && x.l >= l786 && x.c > l618 && (i == 0 || d[i - 1] != 1)) d[i] = 1 else if (x.c < l786) d[i] = -1 } }
+                    if (x.h > hi) { hi = x.h; ih = i }; if (x.l < lo) { lo = x.l; il = i }; cnt++ }
+            }
             "touch" -> { // encostou (ou chegou até 10% de um ATR) na mínima do dia e fechou acima dela — sem exigir cor
                 val L = levels(cs, dayOf); val A = atr(cs, 14)
                 for (i in 1 until n) { val x = cs[i]; val lo = L.dLow[i]; val hi = L.dHigh[i]; if (L.nIn[i] < 3) continue
