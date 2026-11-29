@@ -1187,7 +1187,7 @@ function robotState(a, tf) {
   // ordens deste robô (mesma cripto e mesmo tempo); ordens antigas sem tempo valem para todos
   robotLog(); const mine = (liveLogBy[a.id] || []).filter(o => (o.mode || "demo") === st.mode && o.side !== "ERRO" && (!o.tf || o.tf === tf));
   let open = mine[0] && mine[0].side === "BUY" ? mine[0] : null; const lastBuy = mine.find(o => o.side === "BUY");
-  const trips = []; for (let i = 0; i < mine.length; i++) if (mine[i].side === "SELL" && !mine[i].void) { const b = mine.slice(i + 1).find(o => o.side === "BUY"); if (b) trips.push({ buy: b, sell: mine[i], r: mine[i].quote - b.quote, pct: (mine[i].price / b.price - 1) * 100 }); }
+  const trips = []; for (let i = 0; i < mine.length; i++) if (mine[i].side === "SELL" && !mine[i].void) { const b = mine.slice(i + 1).find(o => o.side === "BUY"); if (b) trips.push({ buy: b, sell: mine[i], r: tripR(b, mine[i]), pct: (mine[i].price / b.price - 1) * 100 }); }
   const err = robotLog().find(o => o.symbol === a.id && o.side === "ERRO");
   if (open && st.slot && st.slot.tp) open = Object.assign({}, open, { tp: st.slot.tp, sl: st.slot.sl, mv: st.slot.mv || [], ph: st.slot.ph || 0, peak: st.slot.peak || 0 });
   else if (open && st.slot) { const me = moneyExit(); open = Object.assign({}, open, { noStop: true, err: st.slot.err || "",
@@ -1582,6 +1582,8 @@ setTimeout(() => checkUpd(false), 4000);
 setInterval(() => { if (!document.hidden) checkUpd(false); }, 6 * 3600000);
 // ================= HISTÓRICO =================
 let histPeriod = "teste";
+// resultado da operação: se vendeu só parte do que comprou, compara com o custo dessa parte (não com a compra inteira)
+function tripR(b, o) { const bq = b.net || b.qty || 0, f = bq > 0 && o.qty > 0 && o.qty < bq * .98 ? o.qty / bq : 1; return o.quote - b.quote * f; }
 function histTrips(mode) {
   let log = []; try { log = JSON.parse(Android.brokerLog()); } catch (e) {}
   const open = {}, trips = [];
@@ -1589,7 +1591,7 @@ function histTrips(mode) {
     const k = o.symbol + "|" + (o.tf || "");
     if (o.side === "BUY") open[k] = o;
     else if (o.side === "SELL") { let kk = open[k] ? k : !o.tf ? Object.keys(open).find(x => x.startsWith(o.symbol + "|")) : null; if (!kk) continue;
-      const b = open[kk]; if (!o.void) trips.push({ sym: o.symbol, tf: o.tf || b.tf, buy: b, sell: o, r: o.quote - b.quote, pct: (o.price / b.price - 1) * 100 }); delete open[kk]; } }
+      const b = open[kk]; if (!o.void) trips.push({ sym: o.symbol, tf: o.tf || b.tf, buy: b, sell: o, r: tripR(b, o), pct: (o.price / b.price - 1) * 100 }); delete open[kk]; } }
   // "aberta" só se o robô ainda está comprado de verdade (some com compras antigas que ficaram sem registro de venda)
   const still = b => { try { const st = JSON.parse(Android.robotStatus(b.symbol, b.tf || "")); return st.inPos || !!st.slot; } catch (e) { return true; } };
   return { trips: trips.reverse(), open: Object.values(open).filter(still) };

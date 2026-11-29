@@ -241,8 +241,12 @@ object Broker {
 
     /** Alvo e stop (OCO) só da quantidade deste robô. */
     fun robotProtect(ctx: Context, symbol: String, tf: String, tp: Double, sl: Double) {
-        val key = "$symbol|$tf"; val sl0 = slot(ctx, key) ?: return; val s = sym(ctx, symbol); val (free, _) = baseBal(ctx, s)
-        val qty = BigDecimal(minOf(sl0.getDouble("qty"), free).toString()).divide(s.step, 0, RoundingMode.DOWN).multiply(s.step)
+        val key = "$symbol|$tf"; val sl0 = slot(ctx, key) ?: return; val s = sym(ctx, symbol); val want = sl0.getDouble("qty")
+        // depois de cancelar um alvo/stop, a Binance demora um instante para liberar o saldo: espera até 4 s
+        // (antes o novo alvo/stop saía com só parte da quantidade, e o resto ficava esquecido na conta)
+        var free = baseBal(ctx, s).first; var tries = 0
+        while (free < want * 0.995 && tries < 8) { Thread.sleep(500); free = baseBal(ctx, s).first; tries++ }
+        val qty = BigDecimal(minOf(want, free).toString()).divide(s.step, 0, RoundingMode.DOWN).multiply(s.step)
         if (qty <= BigDecimal.ZERO || qty < s.minQty) throw BinanceError(0, "Quantidade pequena demais para colocar o stop.")
         val r = JSONObject(signed(ctx, "POST", "/api/v3/orderList/oco", mapOf("symbol" to symbol, "side" to "SELL", "quantity" to qty.stripTrailingZeros().toPlainString(),
             "aboveType" to "LIMIT_MAKER", "abovePrice" to px(tp, s.tick),
@@ -319,7 +323,16 @@ object Broker {
             val o = JSONObject(signed(ctx, "GET", "/api/v3/order", mapOf("symbol" to symbol, "orderId" to orders.getJSONObject(i).getLong("orderId").toString())))
             if (o.optString("status") == "FILLED" || o.optString("executedQty", "0").toDouble() > 0) {
                 val alvo = o.optString("type") == "LIMIT_MAKER"
+                // vendeu menos do que o robô comprou? vende a sobra a mercado e junta no mesmo registro
+                val sold = o.optString("executedQty", "0").toDouble(); val left = sl0.optDouble("qty") - sold
+                var extraQ = 0.0; var extraQty = 0.0
+                if (left > 0) runCatching { val sm = sym(ctx, symbol); val fr = baseBal(ctx, sm).first
+                    val lq = BigDecimal(minOf(left, fr).toString()).divide(sm.step, 0, RoundingMode.DOWN).multiply(sm.step)
+                    if (lq >= sm.minQty && lq > BigDecimal.ZERO && (sm.minNotional <= 0 || lq.toDouble() * o.optString("price", "0").toDouble().let { if (it > 0) it else sl0.optDouble("price") } >= sm.minNotional)) {
+                        val m = JSONObject(signed(ctx, "POST", "/api/v3/order", mapOf("symbol" to symbol, "side" to "SELL", "type" to "MARKET", "quantity" to lq.stripTrailingZeros().toPlainString())))
+                        extraQ = m.optString("cummulativeQuoteQty", "0").toDouble(); extraQty = m.optString("executedQty", "0").toDouble() } }
                 val ph = sl0.optInt("ph", 0); val r = resumo(ctx, o, "SELL", symbol, if (alvo) "bateu o alvo na Binance" else if (ph >= 2) "stop móvel (deixou correr)" else if (ph == 1) "stop no lucro travado" else "bateu o stop na Binance").put("tf", tf).put("alvo", alvo).put("ph", ph)
+                if (extraQty > 0) { val q2 = r.getDouble("quote") + extraQ; val n2 = r.getDouble("qty") + extraQty; r.put("quote", q2).put("qty", n2).put("price", q2 / n2).put("leftSold", extraQty) }
                 log(ctx, r); setSlot(ctx, key, null); return r
             }
         }
