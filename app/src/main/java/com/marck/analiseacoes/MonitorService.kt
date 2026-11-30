@@ -28,7 +28,7 @@ data class Watch(
     val strat: JSONObject, val stratName: String, val exit: String, val short: Boolean, val target: Double = 0.0,
     val robot: Boolean = false, val robotQuote: Double = 0.0, val cur: String = "R$ ",
     val maxLoss: Double = 0.0, val maxLosses: Int = 0, val oco: Boolean = true, val maxLossAll: Double = 0.0, val maxOpen: Int = 0,
-    val tpMoney: Double = 0.0, val slMoney: Double = 0.0, val prot: JSONObject = JSONObject(),
+    val tpMoney: Double = 0.0, val slMoney: Double = 0.0, val prot: JSONObject = JSONObject(), val origin: String = "",
 )
 
 object Watches {
@@ -44,7 +44,7 @@ object Watches {
                 o.optString("stratName", "Cruzamento de médias"), o.optString("exit", "auto"), o.optBoolean("short", false), o.optDouble("target", 0.0),
                 o.optBoolean("robot", false), o.optDouble("robotQuote", 0.0), o.optString("cur", if (o.optString("id").endsWith("USDT")) "" else "R$ "),
                 o.optDouble("maxLoss", 0.0), o.optInt("maxLosses", 0), o.optBoolean("oco", true), o.optDouble("maxLossAll", 0.0), o.optInt("maxOpen", 0),
-                o.optDouble("tpMoney", 0.0), o.optDouble("slMoney", 0.0), o.optJSONObject("prot") ?: JSONObject())
+                o.optDouble("tpMoney", 0.0), o.optDouble("slMoney", 0.0), o.optJSONObject("prot") ?: JSONObject(), if (o.optBoolean("pin")) "pin" else o.optString("origin", if (o.optBoolean("auto")) "analista" else "manual"))
         }
     }.getOrDefault(emptyList())
 
@@ -330,7 +330,7 @@ class MonitorService : Service() {
                 if (w.maxLossAll > 0 && -Broker.todayAll(this) >= w.maxLossAll) { send("robo|pausaTodos|$day", "⏸ Todos os robôs pausados hoje", "A soma das perdas de hoje chegou no limite geral (${fmtQ(w.maxLossAll, w)}). Voltam a operar amanhã."); return }
                 if (w.maxOpen > 0 && Broker.openCount(this) >= w.maxOpen) { send("$key|cheio", "⏳ Robô não entrou · ${w.name}", "Já há ${w.maxOpen} robôs comprados ao mesmo tempo (o máximo que você escolheu)."); return }
                 if (w.maxLosses > 0 && seq >= w.maxLosses) { send("robo|pausa2|${w.id}|$day", "⏸ Robô pausado hoje · ${w.name}", "Foram $seq perdas seguidas. Volta a operar amanhã."); return }
-                val o = Broker.robotBuy(this, w.id, w.tf, w.robotQuote, w.stratName)
+                val o = Broker.robotBuy(this, w.id, w.tf, w.robotQuote, w.stratName, w.origin)
                 if (w.oco) {
                     val a = Strategies.atr(cs, 14); val k = cs.size - 1; val at = if (a[k].isNaN()) cs[k].h - cs[k].l else a[k]
                     val (tk, sk) = when (w.exit) { "atr" -> Pair(1.0, 2.0); "atr2" -> Pair(2.0, 1.0); else -> Pair(4.0, 2.0) }

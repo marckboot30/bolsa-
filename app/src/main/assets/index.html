@@ -1246,12 +1246,12 @@ function renderLive() {
     if (cur && R.open) sub2 = 'entrou ' + fmt(R.open.price, a) + (R.open.tp ? ' · 🎯 ' + fmt(R.open.tp, a) + ' · ' + (R.open.sl > R.open.price ? '🔒 ' : '🛑 ') + fmt(R.open.sl, a) + (R.open.ph >= 2 ? ' 🚀' : '') : '');
     const warn = R.open && R.open.noStop ? '<div style="flex-basis:100%;font-size:12px;color:#ff8a98;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-top:6px">⚠️ <b>Sem alvo/stop na Binance.</b> ' +
       (cfg.robotOco === false ? 'A opção <b>"Alvo e stop direto na Binance"</b> está <b>desligada</b> na 🛡 Proteção. Ligue para o robô proteger as operações.' : R.open.err ? 'A Binance respondeu: <b>' + R.open.err + '</b>' : 'Tentando colocar a cada 30 s… (nenhuma resposta de erro ainda)') + '</div>' : '';
-    const row = '<div class="lrow' + (cur ? " on" : "") + '" data-id="' + w.id + '" data-tf="' + w.tf + '">' + logo(a) + '<div class="tx"><b>' + parts(a).t + '</b> <span class="tag">' + tfl + '</span><small>' + sub2 + '</small></div>' +
+    const row = '<div class="lrow' + (cur ? " on" : "") + '" data-id="' + w.id + '" data-tf="' + w.tf + '">' + logo(a) + '<div class="tx"><b>' + parts(a).t + '</b> <span class="tag">' + tfl + '</span>' + origBadge(w) + '<small>' + sub2 + '</small></div>' +
       '<div class="rt">' + pill + nowMoney + '<small class="' + (pnl > 0 ? "up" : pnl < 0 ? "down" : "") + '">hoje ' + money(pnl, a) + '</small>' +
       (R.open ? '<div class="lbtns">' + (R.open.tf ? '<button class="lclose" data-adj="' + w.id + '|' + R.open.tf + '">⚙ Ajustar</button>' : '') + '<button class="lclose" data-close="' + w.id + '|' + (R.open.tf || "") + '">✕ Encerrar</button></div>' : '') + '</div>' + warn + '</div>' +
       (R.open && liveAdj === w.id + "|" + R.open.tf ? adjBox(a, R.open) : '');
     rows += row; if (R.open) openRows += row;
-    else { idleN++; chips += '<div class="lchip' + (cur ? " on" : "") + '" data-id="' + w.id + '" data-tf="' + w.tf + '" title="' + parts(a).t + '">' + logo(a) + '<i class="' + (paused ? "pz" : w.off ? "of" : "") + '"></i></div>'; }
+    else { idleN++; chips += '<div class="lchip' + (cur ? " on" : "") + '" data-id="' + w.id + '" data-tf="' + w.tf + '" title="' + parts(a).t + ' · ' + origOf(w)[1] + '" style="box-shadow:0 0 0 3px ' + origOf(w)[2] + '88;border-radius:50%">' + logo(a) + '<span style="position:absolute;top:-6px;left:-6px;font-size:13px">' + origOf(w)[0] + '</span><i class="' + (paused ? "pz" : w.off ? "of" : "") + '"></i></div>'; }
   }
   const q = brkQuoteCur(curAsset()) || "USDT";
   const T = turnosState(), hh = T.hour;
@@ -1260,7 +1260,7 @@ function renderLive() {
   const btcWarn = protCfg().btcOn && btcNow === false ? '<div style="font-size:12px;color:#ffb3bc;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">₿ <b>Bitcoin em queda</b> (abaixo da média 21 no 1 h): os robôs <b>não compram</b> até ele voltar a subir.</div>' : '';
   const trnWarn = btcWarn + (cfg.turnos ? '' : '<div style="font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">⚠️ <b>Turnos desligados</b>: o robô opera 24 h e <b>não fecha</b> às 11h e às 23h. Ligue em ⏰ Turnos automáticos.</div>');
   el.innerHTML = tline + trnWarn + '<div class="hd" id="liveHd" style="cursor:pointer"><span>🤖 ' + rs.length + ' ROBÔS · ' + (real ? '<b class="down">REAL</b>' : 'TESTE') + ' · <b style="color:#e6e9ef">' + opens + ' comprado' + (opens === 1 ? '' : 's') + '</b></span><b class="' + (tot >= 0 ? "up" : "down") + '">Hoje ' + (tot >= 0 ? "+" : "−") + Math.abs(tot).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' <span class="mut">' + (exp ? "▴" : "▾") + '</span></b></div>' +
-    (exp ? rows : openRows + (chips ? (liveIdle ? '<div class="lchips">' + chips + '</div>' : '') + '<button class="chip" id="liveIdleBtn" style="width:100%;margin-top:6px;font-size:12px">👀 ' + idleN + ' robôs vigiando, esperando sinal ' + (liveIdle ? '▴ esconder' : '▾ ver') + '</button>' : ''));
+    (exp ? rows : openRows + (chips ? (liveIdle ? '<div class="lchips">' + chips + '</div>' : '') + (liveIdle ? '<p class="mut" style="font-size:11px;margin:4px 0 0">🤖 verde = Analista · 🔬📌 azul = Descobrir / você · ✋ cinza = manual</p>' : '') + '<button class="chip" id="liveIdleBtn" style="width:100%;margin-top:6px;font-size:12px">👀 ' + idleN + ' robôs vigiando, esperando sinal ' + (liveIdle ? '▴ esconder' : '▾ ver') + '</button>' : ''));
   const lib = document.getElementById("liveIdleBtn"); if (lib) lib.onclick = ev => { ev.stopPropagation(); liveIdle = !liveIdle; renderLive(); };
   document.getElementById("liveHd").onclick = () => { cfg.liveOpen = !cfg.liveOpen; store.set("cfg", cfg); renderLive(); };
   el.querySelectorAll(".lchip").forEach(c => c.onclick = () => { if (c.dataset.id !== cfg.asset || c.dataset.tf !== cfg.tf) openFrom(c.dataset.id, c.dataset.tf); });
@@ -1515,11 +1515,15 @@ document.getElementById("brkRobot").onclick = () => {
   const a = curAsset(); if (!a.crypto) return;
   let w = cfg.watch.find(x => x.id === a.id && x.tf === cfg.tf);
   if (!w) { w = { id: a.id, tf: cfg.tf, name: a.name, src: "binance", dec: 2, b3: false }; cfg.watch.push(w); }
-  w.robot = !w.robot;
+  w.robot = !w.robot; if (w.robot) w.origin = "manual";
   syncWatch(); renderRobot();
   brkMsg(w.robot ? "🤖 Robô ligado em " + parts(a).t + " · " + curTf().label + ". Ele entra e sai sozinho, mesmo com o app fechado." : "Robô desligado.");
 };
 
+// quem ligou o robô: 🤖 analista (verde) · 🔬 Descobrir / 📌 você (azul) · ✋ manual (cinza)
+const ORIG = { analista: ["🤖", "Analista", "#26c281"], pin: ["📌", "Seu 📌 (Descobrir)", "#4d8dff"], descobrir: ["🔬", "Descobrir", "#4d8dff"], manual: ["✋", "Manual", "#8a94a6"] };
+function origOf(w) { return ORIG[w.pin ? "pin" : w.origin] || ORIG[w.auto ? "analista" : "manual"]; }
+function origBadge(w) { const o = origOf(w); return '<span style="font-size:10px;font-weight:800;color:' + o[2] + ';background:' + o[2] + '22;border-radius:6px;padding:1px 6px;margin-left:4px;white-space:nowrap">' + o[0] + ' ' + o[1] + '</span>'; }
 function mapW(w) { const st = curStrat(w.id, w.tf); return Object.assign({}, w, { fast: cfg.fast, slow: cfg.slow, cross: cfg.alert, brk: cfg.brk, strat: st, stratName: st.name, exit: curExit(w.id, w.tf), short: !!cfg.short || w.id === "^BVSP", target: goalPts(assets().find(a => a.id === w.id)), robot: !!w.robot, robotQuote: cfg.robotQuote || 50, oco: cfg.robotOco !== false, maxLoss: cfg.robotMaxLoss != null ? cfg.robotMaxLoss : 10, maxLosses: cfg.robotMaxLosses != null ? cfg.robotMaxLosses : 3,
     tpMoney: cfg.robotTpM != null ? cfg.robotTpM : 1, slMoney: cfg.robotSlM != null ? cfg.robotSlM : 1,
     maxLossAll: cfg.robotMaxLossAll != null ? cfg.robotMaxLossAll : 30, maxOpen: cfg.robotMaxOpen != null ? cfg.robotMaxOpen : 10, prot: protCfg() }); }
@@ -1541,7 +1545,7 @@ function pinAdd(r) { const had = (cfg.pins || []).some(p => p.id === r.a.id && p
   const k = r.a.id + "|" + r.tf.id; cfg.strat = cfg.strat || {}; cfg.exitBy = cfg.exitBy || {}; cfg.strat[k] = r.st.id; cfg.exitBy[k] = r.ex;
   let w = cfg.watch.find(x => x.id === r.a.id && x.tf === r.tf.id);
   if (!w) { w = { id: r.a.id, tf: r.tf.id, name: r.a.name, src: "binance", dec: 2, b3: false, cur: /USDT$/.test(r.a.id) ? "" : "R$ ", auto: true }; cfg.watch.push(w); }
-  w.robot = true; w.pin = true; syncWatch(); toast(had ? "📌 Trocada: agora " + parts(r.a).t + " · " + r.tf.label + " usa " + r.st.name + " (1 estratégia por cripto e tempo gráfico)." : "📌 " + parts(r.a).t + " · " + r.tf.label + " enviada pro analista. O robô fica de olho em todos os turnos."); }
+  w.robot = true; w.pin = true; w.origin = "pin"; syncWatch(); toast(had ? "📌 Trocada: agora " + parts(r.a).t + " · " + r.tf.label + " usa " + r.st.name + " (1 estratégia por cripto e tempo gráfico)." : "📌 " + parts(r.a).t + " · " + r.tf.label + " enviada pro analista. O robô fica de olho em todos os turnos."); }
 function unpin(id, tf) { cfg.pins = (cfg.pins || []).filter(p => !(p.id === id && p.tf === tf)); const w = cfg.watch.find(x => x.id === id && x.tf === tf);
   if (w) { w.pin = false; const a = assets().find(x => x.id === id); if (!(a && robotState(a, tf).open)) w.robot = false; } syncWatch(); toast("📌 Tirada do analista"); }
 function renderPins() { const el = document.getElementById("pinList"); if (!el) return; const ps = cfg.pins || [];
@@ -1638,7 +1642,7 @@ function renderHist() {
   // operações: as abertas ficam no topo; as fechadas ficam dentro de cada dia (toque no dia para ver)
   const dd = ms => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
   const opRow = t => { const a = assets().find(x => x.id === t.sym), same = dd(t.buy.t) === dd(t.sell.t);
-    return '<div class="hrow" style="padding-left:6px"><span style="display:flex;align-items:center;gap:8px">' + (a ? '<span class="hlogo">' + logo(a) + '</span>' : "") + '<span><b>' + why(t.sell.why) + ' ' + name(t.sym) + '</b><small>' + (t.tf ? tfl(t) + ' · ' : '') +
+    return '<div class="hrow" style="padding-left:6px"><span style="display:flex;align-items:center;gap:8px">' + (a ? '<span class="hlogo">' + logo(a) + '</span>' : "") + '<span><b>' + why(t.sell.why) + ' ' + name(t.sym) + '</b><small>' + (ORIG[t.buy.origin] ? ORIG[t.buy.origin][0] + ' ' : '') + (t.tf ? tfl(t) + ' · ' : '') +
       (same ? tm(t.buy.t) + '→' + tm(t.sell.t) : dd(t.buy.t) + ' ' + tm(t.buy.t) + ' → ' + dd(t.sell.t) + ' ' + tm(t.sell.t)) + '</small></span></span><span class="' + (t.r >= 0 ? "up" : "down") + '" style="text-align:right"><b>' + money(t.r, t.sym) + '</b><br><small>' + (t.pct >= 0 ? "+" : "") + t.pct.toFixed(2).replace(".", ",") + '%</small></span></div>'; };
   const opens = H.open.filter(b => b.t >= since);
   if (opens.length) h += '<div class="hsec">⏳ Abertas agora</div>' + opens.map(b => { const a = assets().find(x => x.id === b.symbol); return '<div class="hrow"><span style="display:flex;align-items:center;gap:8px">' + (a ? '<span class="hlogo">' + logo(a) + '</span>' : "") + '<span><b>' + name(b.symbol) + '</b><small>' + (b.tf ? tfl(b) + ' · ' : '') + 'entrou ' + dd(b.t) + ' ' + tm(b.t) + '</small></span></span><b class="mut">em andamento</b></div>'; }).join("");
@@ -1750,7 +1754,7 @@ document.getElementById("bldSave").onclick = () => {
 // ================= TURNOS AUTOMÁTICOS =================
 function syncTurnos() {
   if (!(window.Android && Android.setTurnos)) return;
-  const tpl = mapW({ id: "BTCUSDT", tf: "15m", src: "binance", robot: true }); ["id", "tf", "name", "strat", "stratName", "exit"].forEach(k => delete tpl[k]);
+  const tpl = mapW({ id: "BTCUSDT", tf: "15m", src: "binance", robot: true }); ["id", "tf", "name", "strat", "stratName", "exit", "origin", "pin"].forEach(k => delete tpl[k]);
   Android.setTurnos(JSON.stringify({ on: !!cfg.turnos, days: cfg.turnoDays || 15, minHit: 75, minFreq: cfg.minFreq != null ? cfg.minFreq : 1, topN: topNv(),
     quote: cfg.repQuote || "USDT", coins: assets().filter(a => a.crypto && a.id.endsWith(cfg.repQuote || "USDT")).map(a => ({ id: a.id, name: parts(a).t })),
     btcFilter: protCfg().btcOn, tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly && !s.noAuto), tpl, vigiaTop: cfg.vigiaTop !== false,
@@ -1910,7 +1914,7 @@ function applyTop() {
   for (const r of pick) { const k = r.a.id + "|" + r.tf.id; cfg.strat[k] = r.st.id; cfg.exitBy[k] = r.ex;
     let w = cfg.watch.find(x => x.id === r.a.id && x.tf === r.tf.id);
     if (!w) { w = { id: r.a.id, tf: r.tf.id, name: r.a.name, src: "binance", dec: 2, b3: false, cur: /USDT$/.test(r.a.id) ? "" : "R$ ", auto: true }; cfg.watch.push(w); }
-    w.robot = true; w.hit = hit(r); }
+    w.robot = true; w.hit = hit(r); w.origin = "descobrir"; }
   if (cfg.robotMaxOpen > 0 && cfg.robotMaxOpen < pick.length) cfg.robotMaxOpen = pick.length;
   syncWatch();
   const val = cfg.robotQuote || 50;

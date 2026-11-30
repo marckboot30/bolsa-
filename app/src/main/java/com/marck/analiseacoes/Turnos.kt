@@ -117,7 +117,7 @@ object Turnos {
         runCatching { Scanner.saveHist(ctx, rep, "Análise do turno das $turno", JSONArray(pick.map { it.optString("id") + "|" + it.optString("tf") + "|" + it.optString("strat") })) }
         // 📌 as que você mandou pro analista entram sempre (até você tirar)
         val pins = c.optJSONArray("pins") ?: JSONArray(); val pk = pick.map { it.optString("id") + "|" + it.optString("tf") }.toHashSet()
-        val pinList = (0 until pins.length()).map { pins.getJSONObject(it) }.filter { pk.add(it.optString("id") + "|" + it.optString("tf")) }
+        val pinList = (0 until pins.length()).map { pins.getJSONObject(it) }.filter { pk.add(it.optString("id") + "|" + it.optString("tf")) }.onEach { it.put("origin", "pin") }
         if (pick.isEmpty() && pinList.isNotEmpty()) { applyPick(ctx, pinList, c.optJSONObject("tpl") ?: JSONObject(), c.optBoolean("vigiaTop", true))
             setLast(ctx, "Nenhuma cripto nova passou nos filtros. Robôs só nas 📌 suas (${pinList.size})."); notify("turno|pins|$id", "🤖 Turno das $turno", "Nenhuma cripto nova passou. Robôs ligados nas ${pinList.size} que você mandou pro analista."); return }
         if (pick.isEmpty()) {
@@ -153,7 +153,7 @@ object Turnos {
             if (w == null) { w = JSONObject(tpl.toString()).put("id", p.optString("id")).put("tf", p.optString("tf")).put("name", p.optString("name")).put("src", "binance")
                 .put("dec", 2).put("b3", false).put("auto", true).put("cur", if (p.optString("id").endsWith("USDT")) "" else "R$ "); out.put(w) }
             val st = p.optJSONObject("st") ?: JSONObject()
-            w.put("robot", true).put("strat", st).put("stratName", st.optString("name")).put("exit", p.optString("exit")).put("short", false).put("hit", p.optInt("hit")) }
+            w.put("robot", true).put("origin", p.optString("origin", "analista")).put("pin", p.optString("origin") == "pin").put("strat", st).put("stratName", st.optString("name")).put("exit", p.optString("exit")).put("short", false).put("hit", p.optInt("hit")) }
         vp.edit().putString("list", out.toString()).putLong("changed", System.currentTimeMillis()).apply()
     }
 }

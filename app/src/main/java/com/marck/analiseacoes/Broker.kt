@@ -228,13 +228,13 @@ object Broker {
     fun clearSlots(ctx: Context, symbol: String) { val pre = "slot_${mode(ctx)}_$symbol|"; val e = sp(ctx).edit(); sp(ctx).all.keys.filter { it.startsWith(pre) }.forEach { e.remove(it) }; e.apply() }
 
     /** Robô compra: guarda a quantidade líquida (já sem a taxa) só deste robô. */
-    fun robotBuy(ctx: Context, symbol: String, tf: String, quoteQty: Double, why: String): JSONObject {
+    fun robotBuy(ctx: Context, symbol: String, tf: String, quoteQty: Double, why: String, origin: String = ""): JSONObject {
         val s = sym(ctx, symbol)
         if (s.minNotional > 0 && quoteQty < s.minNotional) throw BinanceError(-1013, "O mínimo por ordem em $symbol é ${s.minNotional} ${s.quote}.")
         val o = JSONObject(signed(ctx, "POST", "/api/v3/order", mapOf("symbol" to symbol, "side" to "BUY", "type" to "MARKET",
             "quoteOrderQty" to BigDecimal(quoteQty).setScale(2, RoundingMode.DOWN).toPlainString(), "newOrderRespType" to "FULL")))
         var fee = 0.0; o.optJSONArray("fills")?.let { f -> for (i in 0 until f.length()) { val x = f.getJSONObject(i); if (x.optString("commissionAsset") == s.base) fee += x.optString("commission", "0").toDouble() } }
-        val r = resumo(ctx, o, "BUY", symbol, why).put("tf", tf); val net = r.getDouble("qty") - fee; r.put("net", net)
+        val r = resumo(ctx, o, "BUY", symbol, why).put("tf", tf).put("origin", origin); val net = r.getDouble("qty") - fee; r.put("net", net)
         log(ctx, r); setSlot(ctx, "$symbol|$tf", JSONObject().put("qty", net).put("t", r.getLong("t")).put("price", r.getDouble("price")).put("quote", r.getDouble("quote")))
         return r
     }
