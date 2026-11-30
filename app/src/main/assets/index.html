@@ -211,6 +211,7 @@
       <div class="rbRow"><label for="brkTpM">Alvo por operação</label><input type="number" id="brkTpM" min="0" step="0.5" class="sm"></div>
       <div class="rbRow"><label for="brkSlM">Stop por operação</label><input type="number" id="brkSlM" min="0" step="0.5" class="sm"></div>
       <p class="mut" style="font-size:11px;margin:0 0 4px">Em dinheiro, já descontando as taxas. Ex.: alvo 1 = fecha quando ganhar $1 líquido. 0 = usar o alvo/stop da estratégia (ATR).</p>
+      <div class="sw" style="margin-top:6px;font-size:13px"><span>₿ Filtro do Bitcoin: só compra com o BTC em alta (acima da média 21 no 1 h)</span><input type="checkbox" id="prBtcOn"></div>
       <div class="sw" style="margin-top:6px;font-size:13px"><span>🔒 Travar lucro</span><input type="checkbox" id="prLockOn"></div>
       <div class="rbRow"><label for="prLockAt">Quando o lucro chegar em</label><input type="number" id="prLockAt" min="0.1" step="0.1" class="sm"></div>
       <div class="rbRow"><label for="prLockKeep">Subir o stop para garantir</label><input type="number" id="prLockKeep" min="0" step="0.1" class="sm"></div>
@@ -587,7 +588,7 @@ function aggregate(cs, min, crypto) {
 async function loadCandles(asset, tf, hist) {
   const r = await loadRaw(asset, tf, hist), baseMin = IV_MIN[asset.crypto ? tf.b : tf.y];
   if (baseMin !== tf.min) r.candles = aggregate(r.candles, tf.min, asset.crypto);
-  return r;
+  r.candles.crypto = !!asset.crypto; return r;
 }
 async function loadRaw(asset, tf, hist) {
   if (asset.crypto) {
@@ -791,6 +792,16 @@ function optStrats() { const au = cfg.optAuto !== false, ma = cfg.optManual !== 
   return STRATS.filter(s => s.type === "custom" ? ma && s.on !== false : au); }
 function customStrats() { return (cfg.custom || []).map(c => Object.assign({ type: "custom", grp: "🛠 Minhas" }, c)); }
 // direção do sinal em cada candle: 1 compra, -1 venda, 0 nada
+// ₿ filtro do Bitcoin: só compra se, na última hora fechada, o BTC estava acima da média de 21 (gráfico de 1 hora)
+let BTC_OK = null, btcAt = 0, btcNow = null;
+async function loadBtc(force) {
+  if (!force && BTC_OK && Date.now() - btcAt < 600000) return;
+  try { let arr = [], end = null; for (let p = 0; p < 3; p++) { const part = JSON.parse(await httpGet("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000" + (end ? "&endTime=" + end : "")));
+      if (!Array.isArray(part) || !part.length) break; arr = part.concat(arr); end = part[0][0] - 1; }
+    const C = arr.map(k => +k[4]), e = ema(C, 21), m = {}; for (let i = 21; i < arr.length; i++) m[Math.floor(arr[i][0] / 1000)] = C[i] > e[i];
+    BTC_OK = m; btcAt = Date.now(); const last = arr.length - 2; btcNow = last > 21 ? C[last] > e[last] : null; } catch (e) {} }
+function btcOkAt(t) { const h = Math.floor(t / 3600) * 3600 - 3600; const v = BTC_OK[h]; return v === undefined ? true : v; }
+function btcMask(cs, d) { for (let i = 0; i < d.length; i++) if (d[i] === 1 && !btcOkAt(cs[i].t)) d[i] = 0; }
 function stratDirs(cs, st) {
   const n = cs.length, d = new Int8Array(n), C = cs.map(c => c.c);
   if (st.type === "ma") {
@@ -895,6 +906,7 @@ function stratDirs(cs, st) {
       if (!upDone && c.c > hi) { d[i] = 1; upDone = true; } else if (!dnDone && c.c < lo) { d[i] = -1; dnDone = true; }
       hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); }
   }
+  if (cs.crypto && protCfg().btcOn && BTC_OK) btcMask(cs, d);
   return d;
 }
 // teste de uma estratégia num trecho dos dados, já descontando custos
@@ -1245,7 +1257,8 @@ function renderLive() {
   const T = turnosState(), hh = T.hour;
   const tline = T.on ? (T.paused ? '<div class="tbar pz">⏸ Pausa para análise · robôs voltam às ' + (hh === 11 || hh === 12 ? "13h" : "01h") + '</div>'
     : '<div class="tbar">⏰ Turno até às ' + (hh >= 1 && hh < 11 ? "11h" : "23h") + (T.last ? ' · ' + T.last : '') + '</div>') : '';
-  const trnWarn = cfg.turnos ? '' : '<div style="font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">⚠️ <b>Turnos desligados</b>: o robô opera 24 h e <b>não fecha</b> às 11h e às 23h. Ligue em ⏰ Turnos automáticos.</div>';
+  const btcWarn = protCfg().btcOn && btcNow === false ? '<div style="font-size:12px;color:#ffb3bc;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">₿ <b>Bitcoin em queda</b> (abaixo da média 21 no 1 h): os robôs <b>não compram</b> até ele voltar a subir.</div>' : '';
+  const trnWarn = btcWarn + (cfg.turnos ? '' : '<div style="font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">⚠️ <b>Turnos desligados</b>: o robô opera 24 h e <b>não fecha</b> às 11h e às 23h. Ligue em ⏰ Turnos automáticos.</div>');
   el.innerHTML = tline + trnWarn + '<div class="hd" id="liveHd" style="cursor:pointer"><span>🤖 ' + rs.length + ' ROBÔS · ' + (real ? '<b class="down">REAL</b>' : 'TESTE') + ' · <b style="color:#e6e9ef">' + opens + ' comprado' + (opens === 1 ? '' : 's') + '</b></span><b class="' + (tot >= 0 ? "up" : "down") + '">Hoje ' + (tot >= 0 ? "+" : "−") + Math.abs(tot).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' <span class="mut">' + (exp ? "▴" : "▾") + '</span></b></div>' +
     (exp ? rows : openRows + (chips ? (liveIdle ? '<div class="lchips">' + chips + '</div>' : '') + '<button class="chip" id="liveIdleBtn" style="width:100%;margin-top:6px;font-size:12px">👀 ' + idleN + ' robôs vigiando, esperando sinal ' + (liveIdle ? '▴ esconder' : '▾ ver') + '</button>' : ''));
   const lib = document.getElementById("liveIdleBtn"); if (lib) lib.onclick = ev => { ev.stopPropagation(); liveIdle = !liveIdle; renderLive(); };
@@ -1480,10 +1493,10 @@ document.getElementById("trnOn").onchange = e => { cfg.turnos = e.target.checked
   toast(cfg.turnos ? "⏰ Turnos ligados: análise às 11h e às 23h" : "Turnos desligados"); };
 document.getElementById("brkTpM").onchange = e => { cfg.robotTpM = Math.max(0, +e.target.value || 0); syncWatch(); toast(cfg.robotTpM ? "🎯 Alvo: fecha ao ganhar " + cfg.robotTpM + " líquido" : "Alvo pelo ATR da estratégia"); };
 document.getElementById("brkSlM").onchange = e => { cfg.robotSlM = Math.max(0, +e.target.value || 0); syncWatch(); };
-[["prLockOn", "lockOn"], ["prRunOn", "runOn"]].forEach(([id, k]) => document.getElementById(id).onchange = e => { cfg.prot = Object.assign(protCfg(), { [k]: e.target.checked }); syncWatch(); });
+[["prBtcOn", "btcOn"], ["prLockOn", "lockOn"], ["prRunOn", "runOn"]].forEach(([id, k]) => document.getElementById(id).onchange = e => { cfg.prot = Object.assign(protCfg(), { [k]: e.target.checked }); syncWatch(); });
 [["prLockAt", "lockAt"], ["prLockKeep", "lockKeep"], ["prRunVol", "runVol"], ["prRunAdd", "runAdd"], ["prRunSl", "runSl"], ["prTrail", "trailKeep", 100]].forEach(([id, k, d]) =>
   document.getElementById(id).onchange = e => { const v = Math.max(0, +e.target.value || 0) / (d || 1); cfg.prot = Object.assign(protCfg(), { [k]: v }); syncWatch(); });
-function fillProt() { const p = protCfg(); document.getElementById("prLockOn").checked = p.lockOn; document.getElementById("prRunOn").checked = p.runOn;
+function fillProt() { const p = protCfg(); document.getElementById("prBtcOn").checked = p.btcOn; document.getElementById("prLockOn").checked = p.lockOn; document.getElementById("prRunOn").checked = p.runOn;
   [["prLockAt", "lockAt"], ["prLockKeep", "lockKeep"], ["prRunVol", "runVol"], ["prRunAdd", "runAdd"], ["prRunSl", "runSl"], ["prTrail", "trailKeep", 100]].forEach(([id, k, d]) => document.getElementById(id).value = +(p[k] * (d || 1)).toFixed(2)); }
 document.getElementById("brkOco").onchange = e => { cfg.robotOco = e.target.checked; syncWatch(); };
 document.getElementById("brkMaxLoss").onchange = e => { cfg.robotMaxLoss = Math.max(0, +e.target.value || 0); syncWatch(); };
@@ -1513,12 +1526,13 @@ function mapW(w) { const st = curStrat(w.id, w.tf); return Object.assign({}, w, 
 // quantas criptos ligar depois da análise: 99 = todas que passarem nos filtros (até 30)
 function topNv() { return cfg.robotTopN === 99 ? 30 : Math.min(30, cfg.robotTopN || 10); }
 if (!cfg.topAll) { cfg.robotTopN = 99; cfg.topAll = true; store.set("cfg", cfg); setTimeout(() => { try { syncTurnos(); } catch (e) {} }, 3000); }
-const PROT0 = { lockOn: true, lockAt: .6, lockKeep: .3, runOn: true, runVol: 1.5, runAdd: 1, runSl: .7, trailKeep: .7 };
+const PROT0 = { btcOn: true, lockOn: true, lockAt: .6, lockKeep: .3, runOn: true, runVol: 1.5, runAdd: 1, runSl: .7, trailKeep: .7 };
 if (!cfg.testFrom) { cfg.testFrom = Date.now(); store.set("cfg", cfg); }
 // turnos (pausas 11h–13h e 23h–01h com fechamento automático) ligados por padrão: foi o combinado
 if (!cfg.turnosV2) { cfg.turnos = true; cfg.turnosV2 = true; store.set("cfg", cfg); }
 // ao abrir, manda a lista atual de estratégias para a análise automática (pega estratégias novas das atualizações)
 setTimeout(() => { try { syncTurnos(); } catch (e) {} try { syncScan(); } catch (e) {} }, 4000);
+setTimeout(() => loadBtc().then(() => { try { renderLive(); render(); } catch (e) {} }), 2500); setInterval(() => loadBtc(), 300000);
 // 📌 combinações mandadas pro analista: o robô fica ligado nelas em todos os turnos, até você tirar
 if (!cfg.autoTopV2) { cfg.autoTop = false; cfg.autoTopV2 = true; store.set("cfg", cfg); }
 function isPinned(r) { return (cfg.pins || []).some(p => p.id === r.a.id && p.tf === r.tf.id && p.strat === r.st.id && p.exit === r.ex); }
@@ -1739,7 +1753,7 @@ function syncTurnos() {
   const tpl = mapW({ id: "BTCUSDT", tf: "15m", src: "binance", robot: true }); ["id", "tf", "name", "strat", "stratName", "exit"].forEach(k => delete tpl[k]);
   Android.setTurnos(JSON.stringify({ on: !!cfg.turnos, days: cfg.turnoDays || 15, minHit: 75, minFreq: cfg.minFreq != null ? cfg.minFreq : 1, topN: topNv(),
     quote: cfg.repQuote || "USDT", coins: assets().filter(a => a.crypto && a.id.endsWith(cfg.repQuote || "USDT")).map(a => ({ id: a.id, name: parts(a).t })),
-    tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly && !s.noAuto), tpl, vigiaTop: cfg.vigiaTop !== false,
+    btcFilter: protCfg().btcOn, tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly && !s.noAuto), tpl, vigiaTop: cfg.vigiaTop !== false,
     pins: (cfg.pins || []).map(p => ({ id: p.id, tf: p.tf, name: p.name, exit: moneyExit() ? "money" : p.exit, st: STRATS.find(x => x.id === p.strat) })).filter(p => p.st),
     exits: moneyExit() ? ["money"] : ["auto", "atr", "atr2"], tpPct: (moneyExit() || {}).tpPct || 0, slPct: (moneyExit() || {}).slPct || 0 }));
 }
@@ -1820,10 +1834,10 @@ document.getElementById("optRun").onclick = async () => {
   if (!tfs.length) { optOut.innerHTML = '<p class="down">Marque pelo menos um tempo gráfico.</p>'; return; }
   if (!optStrats().length) { optOut.innerHTML = '<p class="down">Nenhuma estratégia ligada. Ligue a análise automática ou crie/ligue uma estratégia sua.</p>'; return; }
   optResults = []; optAsset = all ? null : list[0]; optAll = all; const btn = document.getElementById("optRun"); btn.disabled = true;
-  const cache = {}, maxD = Math.max(...PERIODS);
+  const cache = {}, maxD = Math.max(...PERIODS); if (list.some(a => a.crypto)) await loadBtc(true);
   const getRaw = (a, tf, hist) => { const k = a.id + "|" + (a.crypto ? tf.b : tf.y) + "|" + hist; return cache[k] || (cache[k] = loadRaw(a, tf, hist)); };
   const load = async (a, tf, hist) => { const r = await getRaw(a, tf, hist), base = IV_MIN[a.crypto ? tf.b : tf.y];
-    return base !== tf.min ? aggregate(r.candles, tf.min, a.crypto) : r.candles; };
+    const cs = base !== tf.min ? aggregate(r.candles, tf.min, a.crypto) : r.candles; cs.crypto = !!a.crypto; return cs; };
   try {
     let done = 0, units = 0; const total = list.length * tfs.length;
     const prog = (txt) => { const p = Math.max(1, Math.min(100, Math.round(units / total * 100)));

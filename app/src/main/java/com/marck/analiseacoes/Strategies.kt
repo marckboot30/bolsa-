@@ -349,3 +349,21 @@ object Strategies {
         return ev
     }
 }
+
+/** ₿ Filtro do Bitcoin: só compra se, na última hora fechada, o BTC estava acima da média de 21 (gráfico de 1 hora). */
+object BtcFilter {
+    @Volatile private var map: Map<Long, Boolean> = emptyMap(); @Volatile private var at = 0L; @Volatile var now: Boolean? = null
+    fun load(get: (String) -> String, pages: Int = 3, maxAgeMs: Long = 120000) {
+        if (System.currentTimeMillis() - at < maxAgeMs && map.isNotEmpty()) return
+        var arr = ArrayList<org.json.JSONArray>(); var end = 0L
+        for (p in 0 until pages) { val a = org.json.JSONArray(get("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000" + (if (end > 0) "&endTime=$end" else "")))
+            if (a.length() == 0) break; val part = (0 until a.length()).map { a.getJSONArray(it) }; arr = ArrayList(part + arr); end = part[0].getLong(0) - 1; if (a.length() < 1000) break }
+        if (arr.size < 25) return
+        val c = arr.map { it.getString(4).toDouble() }; val k = 2.0 / 22; var e = c[0]; val m = HashMap<Long, Boolean>()
+        for (i in c.indices) { e = if (i == 0) c[0] else c[i] * k + e * (1 - k); if (i >= 21) m[arr[i].getLong(0) / 1000] = c[i] > e }
+        map = m; at = System.currentTimeMillis(); now = m[arr[arr.size - 2].getLong(0) / 1000]
+    }
+    /** Situação do BTC na última hora fechada antes do momento [t] (segundos). */
+    fun okAt(t: Long): Boolean = map[(t / 3600) * 3600 - 3600] ?: true
+    fun mask(cs: List<Candle>, d: IntArray) { if (map.isEmpty()) return; for (i in d.indices) if (d[i] == 1 && !okAt(cs[i].t)) d[i] = 0 }
+}

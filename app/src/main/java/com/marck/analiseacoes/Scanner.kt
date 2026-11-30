@@ -79,6 +79,7 @@ object Scanner {
         val tpPct = c.optDouble("tpPct", 0.0); val slPct = c.optDouble("slPct", 0.0)
         val dayOf: (Long) -> Long = { Math.floorDiv(it - 10800, 86400L) }
         val all = ArrayList<JSONObject>(); var tested = 0
+        val useBtc = c.optBoolean("btcFilter", false) && runCatching { BtcFilter.load(get, 3, 60000); true }.getOrDefault(false)
         for (ci in 0 until coins.length()) {
             val coin = coins.getJSONObject(ci); val id = coin.getString("id")
             var base5: List<Candle>? = null // 5 min baixado uma vez por cripto e reaproveitado para 10/20/40 min
@@ -99,6 +100,7 @@ object Scanner {
                 for (si in 0 until strats.length()) {
                     val st = strats.getJSONObject(si)
                     val d = runCatching { Strategies.dirs(cs, st, dayOf) }.getOrNull() ?: continue
+                    if (useBtc) BtcFilter.mask(cs, d)
                     for (ei in 0 until exits.length()) {
                         val ex = exits.getString(ei); tested++
                         val ev = runCatching { Strategies.simulate(cs, d, ex, false, false, 0.0, tpPct, slPct, dayOf) }.getOrNull() ?: continue

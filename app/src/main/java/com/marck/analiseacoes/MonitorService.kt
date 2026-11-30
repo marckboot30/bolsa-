@@ -323,6 +323,8 @@ class MonitorService : Service() {
             val slotKey = "${w.id}|${w.tf}"
             if (e.entry && e.dir > 0 && Broker.slot(this, slotKey) == null) {
                 if (Turnos.paused(this)) return // pausa para análise: sem novas entradas
+                if (w.src == "binance" && w.prot.optBoolean("btcOn", true)) { runCatching { BtcFilter.load({ get(it) }, 1) }
+                    if (!BtcFilter.okAt(System.currentTimeMillis() / 1000)) { send("robo|btc|${System.currentTimeMillis() / 3600000}", "₿ Bitcoin em queda: robôs sem comprar", "O BTC está abaixo da média 21 no gráfico de 1 hora. Os robôs esperam ele voltar a subir."); return } }
                 val (pnl, seq) = Broker.today(this, w.id); val day = java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date())
                 if (w.maxLoss > 0 && -pnl >= w.maxLoss) { send("robo|pausa|${w.id}|$day", "⏸ Robô pausado hoje · ${w.name}", "Chegou no limite de perda do dia (${fmtQ(-pnl, w)}). Volta a operar amanhã."); return }
                 if (w.maxLossAll > 0 && -Broker.todayAll(this) >= w.maxLossAll) { send("robo|pausaTodos|$day", "⏸ Todos os robôs pausados hoje", "A soma das perdas de hoje chegou no limite geral (${fmtQ(w.maxLossAll, w)}). Voltam a operar amanhã."); return }
