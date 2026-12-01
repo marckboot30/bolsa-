@@ -192,8 +192,8 @@ class MonitorService : Service() {
             }
             for (e in evs) {
                 if (e.i != k) continue
-                if (w.robot && w.src == "binance") robot(w, e, c.t, cs)
-                if (e.entry == wasIn) continue // já avisou essa entrada (ou essa saída) antes
+                // primeiro o aviso do sinal, depois a ordem do robô (antes a notificação do robô chegava antes do sinal)
+                if (e.entry == wasIn) { if (w.robot && w.src == "binance") robot(w, e, c.t, cs); continue } // já avisou esse sinal antes
                 if (e.entry) send("${w.id}|${w.tf}|in|${c.t}",
                     (if (e.dir > 0) "🟢 ENTRADA DE COMPRA" else "🔴 ENTRADA DE VENDA") + " · ${w.name} ($tfName)",
                     "${w.stratName}. Preço: ${fmt(e.price, w)}. Vou avisar quando for hora de sair.")
@@ -204,6 +204,7 @@ class MonitorService : Service() {
                         "🏁 HORA DE SAIR da sua ${if (e.dir > 0) "compra" else "venda"} · ${w.name}",
                         "Motivo: ${e.why}. Resultado: $rs (entrou a ${fmt(e.entryPrice, w)}, agora ${fmt(e.price, w)}). Aguarde o próximo sinal.")
                 }
+                if (w.robot && w.src == "binance") robot(w, e, c.t, cs)
             }
         }
         if (w.brk && w.tf != "1d") {

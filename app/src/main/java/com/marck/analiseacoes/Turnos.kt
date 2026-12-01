@@ -11,8 +11,8 @@ import java.util.TimeZone
 
 /**
  * Turnos automáticos dos robôs (horário de Brasília):
- *  01h–11h e 13h–23h: robôs operando.
- *  11h–13h e 23h–01h: pausa. No começo da pausa fecha todas as operações,
+ *  07h–11h e 13h–23h: robôs operando (a madrugada ficou de fora: pouco volume, quase só stop).
+ *  11h–13h e 23h–07h: pausa. No começo da pausa fecha todas as operações,
  *  faz a análise detalhada de todas as criptos e liga os robôs nas melhores.
  */
 object Turnos {
@@ -25,20 +25,21 @@ object Turnos {
 
     private fun hour() = Calendar.getInstance(brt).get(Calendar.HOUR_OF_DAY)
 
-    /** Está na pausa (11h–13h ou 23h–01h)? */
-    fun paused(ctx: Context): Boolean { if (!enabled(ctx)) return false; val h = hour(); return h == 11 || h == 12 || h == 23 || h == 0 }
+    private fun pausedHour(h: Int) = h == 11 || h == 12 || h == 23 || h < 7
+    /** Está na pausa (11h–13h ou 23h–07h)? */
+    fun paused(ctx: Context): Boolean { if (!enabled(ctx)) return false; return pausedHour(hour()) }
 
     /** Identifica a pausa atual (ex.: "20261124-11"). */
     private fun pauseId(): String {
         val c = Calendar.getInstance(brt); val h = c.get(Calendar.HOUR_OF_DAY)
-        if (h == 0) c.add(Calendar.DAY_OF_MONTH, -1)
+        if (h < 7) c.add(Calendar.DAY_OF_MONTH, -1)
         val f = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = brt }
         return f.format(c.time) + "-" + (if (h == 11 || h == 12) "11" else "23")
     }
 
     fun status(ctx: Context): String {
         val h = hour(); val on = enabled(ctx)
-        return JSONObject().put("on", on).put("paused", on && (h == 11 || h == 12 || h == 23 || h == 0)).put("hour", h)
+        return JSONObject().put("on", on).put("paused", on && pausedHour(h)).put("hour", h)
             .put("last", sp(ctx).getString("lastMsg", "")).put("lastT", sp(ctx).getLong("lastT", 0)).toString()
     }
 
@@ -52,6 +53,8 @@ object Turnos {
             p.edit().putBoolean("closed_$id", true).apply()
             closeAll(ctx, notify, id, first)
         }
+        // pausa da noite: fecha às 23h, mas só analisa às 06h (aí as criptos escolhidas estão fresquinhas às 07h)
+        if (id.endsWith("-23") && hour() != 6) return false
         if (!p.getBoolean("done_$id", false)) {
             p.edit().putBoolean("done_$id", true).apply()
             runCatching { analyzeAndApply(ctx, get, notify, progress, id) }
@@ -75,7 +78,7 @@ object Turnos {
                 if (o != null) ok++
             }.onFailure { err = "$s: ${it.message}" }
         }
-        val back = if (id.endsWith("-11")) "13h" else "01h"
+        val back = if (id.endsWith("-11")) "13h" else "07h"
         if (ok > 0) notify("turno|fecha|$id|" + System.currentTimeMillis() / 60000, "🔒 Fim do turno: $ok operação(ões) fechada(s)", "Fechei tudo para a pausa de análise. Volto a operar às $back.")
         if (err.isNotEmpty()) notify("turno|fechaerro|$id", "⚠️ Não consegui fechar tudo no fim do turno", "$err. Vou tentar de novo a cada 30 s.")
         else if (first && ok == 0) notify("turno|fecha|$id", "🔒 Fim do turno", "Nenhuma operação aberta. Volto a operar às $back.")
@@ -90,7 +93,7 @@ object Turnos {
     /** Agenda o "despertador" das 11h e das 23h: mesmo com o celular dormindo, fecha as operações na hora. */
     fun schedule(ctx: Context) {
         val c = Calendar.getInstance(brt); val h = c.get(Calendar.HOUR_OF_DAY)
-        val next = if (h < 11) 11 else if (h < 23) 23 else 35
+        val next = if (h < 6) 6 else if (h < 11) 11 else if (h < 23) 23 else 30 // 06h: análise da noite · 11h e 23h: fecha tudo
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 20); c.set(Calendar.MILLISECOND, 0); c.add(Calendar.HOUR_OF_DAY, next)
         val am = ctx.getSystemService(android.app.AlarmManager::class.java)
         val pi = android.app.PendingIntent.getBroadcast(ctx, 9911, android.content.Intent(ctx, TurnoAlarm::class.java),
@@ -113,7 +116,7 @@ object Turnos {
                 && (!c.optBoolean("f7", true) || (it.optInt("n7") > 0 && it.optDouble("sum7") > 0)) }
         val seen = HashSet<String>()
         val pick = all.sortedByDescending { it.optDouble("perDay") }.filter { seen.add(it.optString("id")) }.take(topN)
-        val turno = if (id.endsWith("-11")) "13h" else "01h"
+        val turno = if (id.endsWith("-11")) "13h" else "07h"
         runCatching { Scanner.saveHist(ctx, rep, "Análise do turno das $turno", JSONArray(pick.map { it.optString("id") + "|" + it.optString("tf") + "|" + it.optString("strat") })) }
         // 📌 as que você mandou pro analista entram sempre (até você tirar)
         val pins = c.optJSONArray("pins") ?: JSONArray(); val pk = pick.map { it.optString("id") + "|" + it.optString("tf") }.toHashSet()
