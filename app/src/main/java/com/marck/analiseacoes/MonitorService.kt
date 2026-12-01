@@ -328,7 +328,7 @@ class MonitorService : Service() {
 
     /** Avisa só quando o Bitcoin muda de situação (caiu / voltou a subir), não a cada hora. */
     private fun btcNotify() {
-        val now = BtcFilter.now ?: return; val sp = getSharedPreferences("vigia", MODE_PRIVATE); val was = sp.getString("btcState", "")
+        val now = BtcFilter.now ?: return; val sp = getSharedPreferences("vigia", MODE_PRIVATE); val was = sp.getString("btcState", "") ?: ""
         val st = if (now) "up" else "down"; if (was == st) return; sp.edit().putString("btcState", st).apply(); if (was.isEmpty()) return
         if (now) send("btc|up|" + System.currentTimeMillis() / 60000, "₿ Bitcoin voltou a subir: robôs liberados", "O BTC passou acima da média 21 no gráfico de 1 hora. Os robôs voltam a comprar nos sinais.")
         else send("btc|down|" + System.currentTimeMillis() / 60000, "₿ Bitcoin em queda: robôs sem comprar", "O BTC caiu abaixo da média 21 no gráfico de 1 hora. Sem notificações de entrada até ele voltar a subir.")
