@@ -302,7 +302,9 @@ object Broker {
         // o alvo/stop já executou na Binance? então registra essa venda (antes a operação ficava "travada" no histórico)
         runCatching { robotOcoDone(ctx, symbol, tf) }.getOrNull()?.let { return it }
         if (sl0.has("oco")) cancelOco(ctx, symbol, sl0.getLong("oco"))
-        val (free, _) = baseBal(ctx, s)
+        // depois de cancelar, espera a Binance liberar o saldo (até 4 s); antes dava "não tinha para vender"
+        var free = baseBal(ctx, s).first; var tries = 0; val want = sl0.getDouble("qty")
+        while (sl0.has("oco") && free < want * 0.995 && tries < 8) { Thread.sleep(500); free = baseBal(ctx, s).first; tries++ }
         val qty = BigDecimal(minOf(sl0.getDouble("qty"), free).toString()).divide(s.step, 0, RoundingMode.DOWN).multiply(s.step)
         setSlot(ctx, key, null)
         if (qty <= BigDecimal.ZERO || qty < s.minQty) {

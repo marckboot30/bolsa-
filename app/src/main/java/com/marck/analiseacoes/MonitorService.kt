@@ -254,6 +254,17 @@ class MonitorService : Service() {
     private fun trail(w: Watch, cs: List<Candle>) {
         val p = w.prot; val lockOn = p.optBoolean("lockOn", true); val runOn = p.optBoolean("runOn", true)
         val sl0 = Broker.slot(this, "${w.id}|${w.tf}") ?: return
+        // stop "furado": o preço caiu tão rápido que passou do limite da ordem de stop e ela ficou parada sem vender.
+        // Aí o robô cancela e vende a mercado na hora (antes a moeda ficava presa na ordem e a perda crescia).
+        if (sl0.has("oco") && sl0.optDouble("sl") > 0) runCatching {
+            val px = JSONObject(get("https://api.binance.com/api/v3/ticker/price?symbol=${w.id}")).getString("price").toDouble()
+            if (px < sl0.optDouble("sl") * 0.996) {
+                val r = Broker.robotClose(this, w.id, w.tf, "stop furado: vendeu a mercado")
+                send("robo|${w.id}|${w.tf}|furo|${sl0.optLong("t")}", "🛑 Stop furado · ${w.name} · ${tfName(w.tf)}",
+                    "O preço passou direto do stop (${fmt(sl0.optDouble("sl"), w)}) e a ordem não executou. Vendi a mercado" + (r?.let { " a ${fmt(it.optDouble("price"), w)}" } ?: "") + ".")
+                return
+            }
+        }
         if (!sl0.has("oco")) { if (w.oco) runCatching { heal(w, sl0, cs) }.onFailure { Broker.slotPut(this, w.id, w.tf, JSONObject().put("err", it.message ?: it.javaClass.simpleName)) }; return }
         if (!lockOn && !runOn) return
         val q = sl0.optDouble("quote"); val qty = sl0.optDouble("qty"); val pr = sl0.optDouble("price"); if (q <= 0 || qty <= 0 || pr <= 0) return
