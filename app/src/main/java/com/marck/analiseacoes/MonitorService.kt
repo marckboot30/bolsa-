@@ -88,6 +88,7 @@ class MonitorService : Service() {
             if (list.isEmpty() && !Scanner.enabled(this) && !Turnos.enabled(this)) { stopSelf(); return }
             runCatching { Turnos.tick(this, { get(it) }, { k, t, x -> send(k, t, x) }) { getSystemService(NotificationManager::class.java).notify(1, status("📊 Análise do turno: $it")) } }
             runCatching { updNotify() }
+            runCatching { BtcFilter.load({ get(it) }, 1); btcNotify() }
             if (Scanner.due(this)) runCatching { dailyReport() }
             var ok = 0
             for (w in list) if (runCatching { check(w) }.isSuccess) ok++
@@ -194,6 +195,9 @@ class MonitorService : Service() {
                 if (e.i != k) continue
                 // primeiro o aviso do sinal, depois a ordem do robô (antes a notificação do robô chegava antes do sinal)
                 if (e.entry == wasIn) { if (w.robot && w.src == "binance") robot(w, e, c.t, cs); continue } // já avisou esse sinal antes
+                // robô que não vai agir (pausa, Bitcoin em queda, ou saída de uma compra que ele não fez): sem notificação, só barulho
+                val quiet = w.robot && w.src == "binance" && (if (e.entry) robotBlocked(w) else Broker.slot(this, "${w.id}|${w.tf}") == null)
+                if (quiet) { if (w.robot && w.src == "binance") robot(w, e, c.t, cs); continue }
                 if (e.entry) send("${w.id}|${w.tf}|in|${c.t}",
                     (if (e.dir > 0) "🟢 ENTRADA DE COMPRA" else "🔴 ENTRADA DE VENDA") + " · ${w.name} ($tfName)",
                     "${w.stratName}. Preço: ${fmt(e.price, w)}. Vou avisar quando for hora de sair.")
@@ -207,7 +211,7 @@ class MonitorService : Service() {
                 if (w.robot && w.src == "binance") robot(w, e, c.t, cs)
             }
         }
-        if (w.brk && w.tf != "1d") {
+        if (w.brk && w.tf != "1d" && !(w.robot && robotBlocked(w))) {
             var hi = Double.NEGATIVE_INFINITY; var lo = Double.POSITIVE_INFINITY
             for (i in 0 until k) if (day(cs[i].t) == day(c.t)) { hi = maxOf(hi, cs[i].h); lo = minOf(lo, cs[i].l) }
             if (hi.isFinite()) {
@@ -314,6 +318,22 @@ class MonitorService : Service() {
             send("robo|${w.id}|${w.tf}|semstop|${sl0.optLong("t")}", "⚠️ Sem stop na Binance · ${w.name} · ${tfName(w.tf)}", "$m O app vai tentar de novo a cada 30 s.") }
     }
 
+    /** O robô está impedido de comprar agora? (pausa dos turnos ou Bitcoin em queda) */
+    private fun robotBlocked(w: Watch): Boolean {
+        if (Turnos.paused(this)) return true
+        if (w.src != "binance" || !w.prot.optBoolean("btcOn", true)) return false
+        runCatching { BtcFilter.load({ get(it) }, 1) }
+        return !BtcFilter.okAt(System.currentTimeMillis() / 1000)
+    }
+
+    /** Avisa só quando o Bitcoin muda de situação (caiu / voltou a subir), não a cada hora. */
+    private fun btcNotify() {
+        val now = BtcFilter.now ?: return; val sp = getSharedPreferences("vigia", MODE_PRIVATE); val was = sp.getString("btcState", "")
+        val st = if (now) "up" else "down"; if (was == st) return; sp.edit().putString("btcState", st).apply(); if (was.isEmpty()) return
+        if (now) send("btc|up|" + System.currentTimeMillis() / 60000, "₿ Bitcoin voltou a subir: robôs liberados", "O BTC passou acima da média 21 no gráfico de 1 hora. Os robôs voltam a comprar nos sinais.")
+        else send("btc|down|" + System.currentTimeMillis() / 60000, "₿ Bitcoin em queda: robôs sem comprar", "O BTC caiu abaixo da média 21 no gráfico de 1 hora. Sem notificações de entrada até ele voltar a subir.")
+    }
+
     /** Volume do candle atual (ou do último fechado) ≥ N× a média dos 20 anteriores e preço acima da média 9. */
     private fun strong(w: Watch, cs: List<Candle>, now: Double): Boolean {
         val closes = cs.map { it.c } + now; val e = ema(closes, 9); if (e.last().isNaN() || now <= e.last()) return false
@@ -336,7 +356,7 @@ class MonitorService : Service() {
             if (e.entry && e.dir > 0 && Broker.slot(this, slotKey) == null) {
                 if (Turnos.paused(this)) return // pausa para análise: sem novas entradas
                 if (w.src == "binance" && w.prot.optBoolean("btcOn", true)) { runCatching { BtcFilter.load({ get(it) }, 1) }
-                    if (!BtcFilter.okAt(System.currentTimeMillis() / 1000)) { send("robo|btc|${System.currentTimeMillis() / 3600000}", "₿ Bitcoin em queda: robôs sem comprar", "O BTC está abaixo da média 21 no gráfico de 1 hora. Os robôs esperam ele voltar a subir."); return } }
+                    if (!BtcFilter.okAt(System.currentTimeMillis() / 1000)) return }
                 val (pnl, seq) = Broker.today(this, w.id); val day = java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date())
                 if (w.maxLoss > 0 && -pnl >= w.maxLoss) { send("robo|pausa|${w.id}|$day", "⏸ Robô pausado hoje · ${w.name}", "Chegou no limite de perda do dia (${fmtQ(-pnl, w)}). Volta a operar amanhã."); return }
                 if (w.maxLossAll > 0 && -Broker.todayAll(this) >= w.maxLossAll) { send("robo|pausaTodos|$day", "⏸ Todos os robôs pausados hoje", "A soma das perdas de hoje chegou no limite geral (${fmtQ(w.maxLossAll, w)}). Voltam a operar amanhã."); return }
