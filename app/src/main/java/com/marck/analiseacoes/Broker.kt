@@ -342,6 +342,17 @@ object Broker {
     }
 
     /** Vende tudo o que tiver do ativo (ex.: todo o BTC). */
+    /** Operação "fantasma": o app ainda mostra comprado, mas o robô não tem mais a operação guardada.
+     *  Se sobrou moeda na conta e nenhum outro robô usa essa cripto, vende; em todo caso, fecha o registro. */
+    fun closeGhost(ctx: Context, symbol: String, tf: String): JSONObject {
+        val others = slots(ctx).keys.any { it.startsWith("$symbol|") }
+        val sold = if (!others) runCatching { cancelAll(ctx, symbol); sellAll(ctx, symbol, "encerrada manualmente (sobra na conta)") }.getOrNull() else null
+        if (sold != null) { sold.put("tf", tf); patchLast(ctx, sold); return sold }
+        log(ctx, JSONObject().put("t", System.currentTimeMillis()).put("side", "SELL").put("symbol", symbol).put("tf", tf).put("mode", mode(ctx))
+            .put("void", true).put("why", "registro limpo: a operação já não existia na Binance").put("qty", 0).put("quote", 0).put("price", 0))
+        return JSONObject().put("ghost", true)
+    }
+
     fun sellAll(ctx: Context, symbol: String, why: String): JSONObject? {
         val s = sym(ctx, symbol)
         val bal = account(ctx).getJSONArray("balances")

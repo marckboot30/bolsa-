@@ -1202,6 +1202,7 @@ function robotState(a, tf) {
   const trips = []; for (let i = 0; i < mine.length; i++) if (mine[i].side === "SELL" && !mine[i].void) { const b = mine.slice(i + 1).find(o => o.side === "BUY"); if (b) trips.push({ buy: b, sell: mine[i], r: tripR(b, mine[i]), pct: (mine[i].price / b.price - 1) * 100 }); }
   const err = robotLog().find(o => o.symbol === a.id && o.side === "ERRO");
   if (open && st.slot && st.slot.tp) open = Object.assign({}, open, { tp: st.slot.tp, sl: st.slot.sl, mv: st.slot.mv || [], ph: st.slot.ph || 0, peak: st.slot.peak || 0 });
+  else if (open && !st.slot && !st.inPos && Date.now() - open.t > 120000) open = Object.assign({}, open, { ghost: true });
   else if (open && st.slot) { const me = moneyExit(); open = Object.assign({}, open, { noStop: true, err: st.slot.err || "",
     tp: me ? open.price * (1 + me.tpPct) : null, sl: me ? open.price * (1 - me.slPct) : null }); }
   return { st, mine, open, lastBuy, trips, err };
@@ -1244,7 +1245,7 @@ function renderLive() {
     const tfl = (TFS.find(x => x.id === w.tf) || {}).label || w.tf;
     let sub2 = curStrat(w.id, w.tf).name + (w.hit ? ' · 🎯' + w.hit + '%' : '');
     if (cur && R.open) sub2 = 'entrou ' + fmt(R.open.price, a) + (R.open.tp ? ' · 🎯 ' + fmt(R.open.tp, a) + ' · ' + (R.open.sl > R.open.price ? '🔒 ' : '🛑 ') + fmt(R.open.sl, a) + (R.open.ph >= 2 ? ' 🚀' : '') : '');
-    const warn = R.open && R.open.noStop ? '<div style="flex-basis:100%;font-size:12px;color:#ff8a98;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-top:6px">⚠️ <b>Sem alvo/stop na Binance.</b> ' +
+    const warn = R.open && R.open.ghost ? '<div style="flex-basis:100%;font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-top:6px">⚠️ <b>Essa operação não existe mais na Binance</b> (o registro ficou para trás). Toque em <b>✕ Encerrar</b> para limpar; se sobrou moeda na conta, ele vende.</div>' : R.open && R.open.noStop ? '<div style="flex-basis:100%;font-size:12px;color:#ff8a98;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-top:6px">⚠️ <b>Sem alvo/stop na Binance.</b> ' +
       (cfg.robotOco === false ? 'A opção <b>"Alvo e stop direto na Binance"</b> está <b>desligada</b> na 🛡 Proteção. Ligue para o robô proteger as operações.' : R.open.err ? 'A Binance respondeu: <b>' + R.open.err + '</b>' : 'Tentando colocar a cada 30 s… (nenhuma resposta de erro ainda)') + '</div>' : '';
     const row = '<div class="lrow' + (cur ? " on" : "") + '" data-id="' + w.id + '" data-tf="' + w.tf + '">' + logo(a) + '<div class="tx"><b>' + parts(a).t + '</b> <span class="tag">' + tfl + '</span>' + origBadge(w) + '<small>' + sub2 + '</small></div>' +
       '<div class="rt">' + pill + nowMoney + '<small class="' + (pnl > 0 ? "up" : pnl < 0 ? "down" : "") + '">hoje ' + money(pnl, a) + '</small>' +
@@ -1277,7 +1278,7 @@ function renderLive() {
   el.querySelectorAll("[data-close]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const [id, ctf] = b.dataset.close.split("|"), a = assets().find(x => x.id === id);
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Confirmar?"; b.classList.add("sure"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "✕ Encerrar"; b.classList.remove("sure"); } }, 4000); return; }
     b.disabled = true; b.textContent = "Vendendo…";
-    (ctf ? brk("close", id + "|" + ctf) : brk("sell", id)).then(o => { liveLogT = 0; toast(o.none ? "Não tinha " + parts(a).t + " para vender." : "✅ " + parts(a).t + (ctf ? " · " + ((TFS.find(x => x.id === ctf) || {}).label || ctf) : "") + " encerrada manualmente. O robô continua ligado e pode entrar de novo no próximo sinal."); renderLive(); renderHist(); if (data) render(); })
+    (ctf ? brk("close", id + "|" + ctf) : brk("sell", id)).then(o => { liveLogT = 0; toast(o.ghost ? "🧹 Registro limpo: essa operação já não existia na Binance." : o.none ? "Não tinha " + parts(a).t + " para vender." : "✅ " + parts(a).t + (ctf ? " · " + ((TFS.find(x => x.id === ctf) || {}).label || ctf) : "") + " encerrada manualmente. O robô continua ligado e pode entrar de novo no próximo sinal."); renderLive(); renderHist(); if (data) render(); })
       .catch(e => { toast("⚠️ " + e.message); renderLive(); }); });
   el.querySelectorAll(".lrow").forEach(r => r.onclick = () => { if (r.dataset.id !== cfg.asset || r.dataset.tf !== cfg.tf) openFrom(r.dataset.id, r.dataset.tf); });
 }
