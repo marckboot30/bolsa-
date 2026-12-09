@@ -281,9 +281,23 @@
   </div>
   <div id="optOut" style="margin-top:14px"></div>
 </div></div>
+<div class="sheet" id="aud"><div class="box">
+  <div class="optTop"><h2 style="margin:0;flex:1">🧪 Auditor do analista</h2><button class="iconbtn" id="audClose">✕</button></div>
+  <p class="mut" style="font-size:13px;margin:6px 0 10px">Volta no tempo e, dia por dia, escolhe as criptos <b>do jeito que o analista escolhe</b> (com os 15 dias anteriores). Depois confere como essas escolhas foram <b>no dia seguinte</b>, que ele não viu. Mostra se o jeito de escolher tem vantagem de verdade.</p>
+  <label>Período testado</label><div class="seg" id="audDays"></div>
+  <label>Tempos gráficos (mais tempos = mais demorado)</label><div id="audTfs" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  <label>Regras</label>
+  <div class="sw"><span>₿ Filtro do Bitcoin</span><input type="checkbox" id="audBtc" checked></div>
+  <div class="sw"><span>Lucro também nos últimos 7 dias</span><input type="checkbox" id="audF7" checked></div>
+  <div class="sw"><span>Só no horário dos turnos (07–11h e 13–23h)</span><input type="checkbox" id="audHrs" checked></div>
+  <button class="primary" id="audRun" style="margin-top:12px">▶ Rodar auditoria</button>
+  <div id="audProg" class="hidden" style="margin-top:10px"><div class="tprog"><div id="audFill" style="width:0%"></div></div><p class="mut" id="audTxt" style="font-size:12px;margin:4px 0 0"></p></div>
+  <div id="audOut" style="margin-top:10px"></div>
+</div></div>
 <div class="sheet" id="menu"><div class="box">
   <div class="top" style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">O que mostrar</h2><button class="iconbtn" id="menuClose">✕</button></div>
   <button class="primary" id="repOpen" style="margin:10px 0 0;height:46px;background:linear-gradient(90deg,#1f9e6a,#2b6cff)">📊 Análises das criptos (histórico)</button>
+  <button class="primary" id="audOpen" style="margin:8px 0 0;height:46px;background:linear-gradient(90deg,#a855f7,#2b6cff)">🧪 Auditor do analista (o método funciona?)</button>
   <button class="chip" id="refreshBtn" style="width:100%;height:42px;margin:8px 0 4px">⟳ Atualizar o gráfico agora</button>
   <button class="chip" id="updCheck" style="width:100%;height:42px;margin:0 0 4px">⬆️ Procurar nova versão do app <span class="mut" id="appVer"></span></button>
   <label>No gráfico</label><div id="menuChart"></div>
@@ -906,7 +920,7 @@ function stratDirs(cs, st) {
       if (!upDone && c.c > hi) { d[i] = 1; upDone = true; } else if (!dnDone && c.c < lo) { d[i] = -1; dnDone = true; }
       hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); }
   }
-  if (cs.crypto && protCfg().btcOn && BTC_OK) btcMask(cs, d);
+  if (cs.crypto && (auditBtc != null ? auditBtc : protCfg().btcOn) && BTC_OK) btcMask(cs, d);
   return d;
 }
 // teste de uma estratégia num trecho dos dados, já descontando custos
@@ -1553,6 +1567,77 @@ function renderPins() { const el = document.getElementById("pinList"); if (!el) 
   el.innerHTML = ps.length ? '<label style="margin:0 0 6px">📌 Mandadas pro analista (o robô opera em todos os turnos)</label>' + ps.map(p => { const st = STRATS.find(x => x.id === p.strat), tf = TFS.find(x => x.id === p.tf);
     return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:6px 10px;background:#141b27;border-radius:10px;margin-bottom:4px"><span><b>' + p.name + '</b> · ' + (tf ? tf.label : p.tf) + '<br><small class="mut">' + (st ? st.name : "estratégia removida") + '</small></span><button class="chip" data-unpin="' + p.id + '|' + p.tf + '" style="padding:3px 10px">✕ tirar</button></div>'; }).join("") : "";
   el.querySelectorAll("[data-unpin]").forEach(b => b.onclick = () => { const [i, t] = b.dataset.unpin.split("|"); unpin(i, t); renderPins(); if (optResults.length) showOpt(); }); }
+// ================= 🧪 AUDITOR DO ANALISTA =================
+// Refaz, dia por dia, a escolha do analista (janela de 15 dias, filtros) e mede o resultado no dia seguinte (fora da amostra).
+let auditBtc = null; const audCfg = { days: 30, tfs: ["15m", "30m", "60m"] };
+const usdTxt = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function audUI() {
+  document.getElementById("audDays").innerHTML = [30, 60].map(d => '<button data-ad="' + d + '" class="' + (audCfg.days === d ? "on" : "") + '">' + d + ' dias</button>').join("");
+  document.getElementById("audTfs").innerHTML = TFS.filter(t => !["1m", "2m", "3m", "1d"].includes(t.id)).map(t => '<button class="chip" data-at="' + t.id + '" style="padding:6px 12px' + (audCfg.tfs.includes(t.id) ? ';background:#2b6cff;color:#fff' : '') + '">' + t.label + '</button>').join("");
+  document.querySelectorAll("[data-ad]").forEach(b => b.onclick = () => { audCfg.days = +b.dataset.ad; audUI(); });
+  document.querySelectorAll("[data-at]").forEach(b => b.onclick = () => { const k = b.dataset.at; audCfg.tfs = audCfg.tfs.includes(k) ? audCfg.tfs.filter(x => x !== k) : audCfg.tfs.concat(k); if (!audCfg.tfs.length) audCfg.tfs = [k]; audUI(); });
+}
+const dayIdx = t => Math.floor((t - 3 * 3600) / 86400); // dia no horário de Brasília
+async function runAudit() {
+  const btn = document.getElementById("audRun"), prog = document.getElementById("audProg"), fill = document.getElementById("audFill"), txt = document.getElementById("audTxt"), out = document.getElementById("audOut");
+  const useBtc = document.getElementById("audBtc").checked, f7 = document.getElementById("audF7").checked, onlyHrs = document.getElementById("audHrs").checked;
+  btn.disabled = true; prog.classList.remove("hidden"); out.innerHTML = "";
+  const LB = 15, D = audCfg.days, now = Math.floor(Date.now() / 1000), today = dayIdx(now), d0 = today - D, coins = assets().filter(a => a.crypto && /USDT$/.test(a.id));
+  const strats = optStrats().filter(s => !s.intradayOnly && !s.noAuto), tfs = TFS.filter(t => audCfg.tfs.includes(t.id));
+  const me = moneyExit(), quote = cfg.robotQuote || 50;
+  const combos = []; // { coin, tf, st, days: Map(day -> {n,s,gw,gl,w}), trades: [{day,h,r}] }
+  try {
+    if (useBtc) await loadBtc(true);
+    auditBtc = useBtc;
+    let done = 0; const total = coins.length;
+    for (const a of coins) {
+      txt.textContent = "Baixando e testando " + parts(a).t + "… (" + (done + 1) + " de " + total + ")";
+      const sets = await Promise.all(tfs.map(tf => loadCandles(a, tf, D + LB + 4).then(r => ({ tf, cs: r.candles })).catch(() => null)));
+      for (const st0 of sets) { if (!st0 || !st0.cs || st0.cs.length < 300) continue; const cs = st0.cs; cs.crypto = true;
+        if (cs[cs.length - 1].t < now - 2 * 86400) continue; // par parado
+        const P = exitPrep(cs), o = { exit: me ? "money" : "atr", tpPct: me ? me.tpPct : 0, slPct: me ? me.slPct : 0, fee: .001, P };
+        const startI = Math.max(50, cs.findIndex(c => dayIdx(c.t) >= d0 - LB));
+        for (const st of strats) { let d; try { d = stratDirs(cs, st); } catch (e) { continue; }
+          const res = simulate(cs, d, startI, cs.length, o), days = new Map(), trades = [];
+          for (const e of res.ev) if (e.type === "exit") { const c = cs[e.ei], dk = dayIdx(c.t), h = new Date(c.t * 1000).getHours();
+            const x = days.get(dk) || { n: 0, s: 0, gw: 0, gl: 0, w: 0 }; x.n++; x.s += e.r; if (e.r > 0) { x.w++; x.gw += e.r; } else x.gl -= e.r; days.set(dk, x); trades.push({ day: dk, h, r: e.r }); }
+          if (trades.length) combos.push({ coin: a, tf: st0.tf, st, days, trades }); } }
+      done++; fill.style.width = Math.round(done / total * 90) + "%"; await new Promise(r => setTimeout(r, 0));
+    }
+    txt.textContent = "Refazendo as escolhas do analista dia por dia…";
+    const win = (cb, from, to) => { let n = 0, s = 0, gw = 0, gl = 0, w = 0; for (let k = from; k < to; k++) { const x = cb.days.get(k); if (x) { n += x.n; s += x.s; gw += x.gw; gl += x.gl; w += x.w; } } return { n, s, gw, gl, w, pf: gl > 0 ? gw / gl : (gw > 0 ? 99 : 0) }; };
+    const out1 = [], seenHit = []; let picksTot = 0, daysNoPick = 0;
+    for (let day = d0; day < today; day++) {
+      const best = {}; // por cripto: a melhor combinação aprovada
+      for (const cb of combos) { const W = win(cb, day - LB, day); if (!(W.s > 0 && W.n >= 10 && W.pf >= 1.3)) continue;
+        if (f7) { const W7 = win(cb, day - 7, day); if (!(W7.n > 0 && W7.s > 0)) continue; }
+        const k = cb.coin.id; if (!best[k] || W.s > best[k].W.s) best[k] = { cb, W }; }
+      const picks = Object.values(best); picksTot += picks.length; if (!picks.length) daysNoPick++;
+      for (const p of picks) { seenHit.push(p.W.w / p.W.n);
+        for (const t of p.cb.trades) if (t.day === day && (!onlyHrs || (t.h >= 7 && t.h < 11) || (t.h >= 13 && t.h < 23))) out1.push({ day, r: t.r, coin: p.cb.coin, tf: p.cb.tf, st: p.cb.st }); }
+    }
+    fill.style.width = "100%";
+    const n = out1.length, wins = out1.filter(x => x.r > 0).length, sum = out1.reduce((a, x) => a + x.r, 0), usd = out1.reduce((a, x) => a + x.r * quote / 100, 0);
+    const pastHit = seenHit.length ? seenHit.reduce((a, b) => a + b, 0) / seenHit.length * 100 : 0, realHit = n ? wins / n * 100 : 0;
+    const byTf = {}; for (const x of out1) { const g = byTf[x.tf.label] || (byTf[x.tf.label] = { n: 0, w: 0, u: 0 }); g.n++; if (x.r > 0) g.w++; g.u += x.r * quote / 100; }
+    const weeks = {}; for (const x of out1) { const k = Math.floor((x.day - d0) / 7); const g = weeks[k] || (weeks[k] = { n: 0, u: 0 }); g.n++; g.u += x.r * quote / 100; }
+    const posWeeks = Object.values(weeks).filter(g => g.u > 0).length, nWeeks = Object.keys(weeks).length;
+    const verdict = n < 20 ? ["🤔", "Poucas operações para concluir", "#ffd166", "Com essas regras o analista quase não escolheu nada. Tente mais tempos gráficos ou 60 dias."]
+      : usd > 0 && posWeeks >= Math.ceil(nWeeks * .6) ? ["✅", "O método tem vantagem", "#26c281", "As escolhas do analista deram lucro nos dias seguintes, e na maioria das semanas. Vale manter essas regras."]
+      : usd > 0 ? ["🟡", "Lucro, mas instável", "#ffd166", "Deu lucro no total, mas dependeu de poucas semanas boas. Precisa de mais teste antes de confiar."]
+      : ["❌", "O método não tem vantagem", "#ff5468", "As escolhas pareciam ótimas no passado, mas no dia seguinte perderam. Com essas regras, o robô tende a perder."];
+    out.innerHTML = '<div style="border:2px solid ' + verdict[2] + ';border-radius:14px;padding:12px"><b style="font-size:18px;color:' + verdict[2] + '">' + verdict[0] + ' ' + verdict[1] + '</b><p style="font-size:13px;margin:6px 0 0">' + verdict[3] + '</p></div>' +
+      '<div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+      [[usdTxt(usd), "Resultado (US$, alvo/stop de agora)"], [n, "Operações em " + D + " dias"], [Math.round(realHit) + "%", "Acerto no dia seguinte"], [Math.round(pastHit) + "%", "Acerto que elas tinham no passado"]]
+        .map(x => '<div style="background:#141b29;border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px">' + x[0] + '</b><br><small class="mut">' + x[1] + '</small></div>').join("") + '</div>' +
+      '<p style="font-size:12px;margin:10px 0 4px">📉 <b>Passado × dia seguinte:</b> as combinações escolhidas acertavam <b>' + Math.round(pastHit) + '%</b> nos 15 dias anteriores e acertaram <b class="' + (realHit >= pastHit - 10 ? "up" : "down") + '">' + Math.round(realHit) + '%</b> depois. Quanto maior essa queda, mais as escolhas eram sorte.</p>' +
+      '<p class="mut" style="font-size:12px;margin:0 0 8px">Semanas no lucro: <b>' + posWeeks + ' de ' + nWeeks + '</b> · média de ' + (picksTot / Math.max(1, D)).toFixed(1) + ' criptos escolhidas por dia · ' + daysNoPick + ' dia(s) sem nenhuma.</p>' +
+      '<div class="hsec">Por tempo gráfico</div>' + Object.entries(byTf).map(([k, g]) => '<div class="hrow"><span><b>' + k + '</b><small>' + g.n + ' op. · ' + Math.round(g.w / g.n * 100) + '%</small></span><b class="' + (g.u >= 0 ? "up" : "down") + '">' + usdTxt(g.u) + '</b></div>').join("") +
+      '<p class="mut" style="font-size:11px;margin:8px 0 0">Simulação com dados reais da Binance, taxas incluídas, sem as travas de lucro (🔒🚀). Teste: ' + D + ' dias, ' + coins.length + ' criptos, ' + tfs.map(t => t.label).join(", ") + ', ' + strats.length + ' estratégias.</p>';
+    txt.textContent = "Pronto.";
+  } catch (e) { out.innerHTML = '<p class="down">Não consegui terminar: ' + (e.message || e) + '. Verifique a internet e tente de novo.</p>'; }
+  auditBtc = null; btn.disabled = false;
+}
 function protCfg() { return Object.assign({}, PROT0, cfg.prot || {}); }
 function syncWatch() {
   store.set("cfg", cfg);
@@ -1595,6 +1680,9 @@ window.onUpdProgress = (p, msg) => {
   const f = document.getElementById("updFill"); if (f) f.style.width = p + "%";
 };
 function checkUpd(manual) { if (!(window.Android && Android.checkUpdate)) { if (manual) toast("Só funciona no app do celular."); return; } updManual = !!manual; Android.checkUpdate(); }
+document.getElementById("audOpen").onclick = () => { document.getElementById("menu").classList.remove("open"); audUI(); document.getElementById("aud").classList.add("open"); };
+document.getElementById("audClose").onclick = () => document.getElementById("aud").classList.remove("open");
+document.getElementById("audRun").onclick = () => runAudit();
 document.getElementById("updCheck").onclick = () => { document.getElementById("menu").classList.remove("open"); window.scrollTo({ top: 0, behavior: "smooth" }); updGoNow = true; checkUpd(true); };
 let updGoNow = false;
 setTimeout(() => checkUpd(false), 4000);
