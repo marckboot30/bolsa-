@@ -79,6 +79,9 @@ object Scanner {
         val tpPct = c.optDouble("tpPct", 0.0); val slPct = c.optDouble("slPct", 0.0)
         val dayOf: (Long) -> Long = { Math.floorDiv(it - 10800, 86400L) }
         val all = ArrayList<JSONObject>(); var tested = 0
+        // 🔒 trava do auditor: cada estratégia somada em TODAS as criptos, sem escolher nada
+        class Agg { var n = 0; var sum = 0.0; var sum7 = 0.0; val coins = HashMap<String, Double>() }
+        val agg = HashMap<String, Agg>()
         val useBtc = c.optBoolean("btcFilter", false) && runCatching { BtcFilter.load(get, 3, 60000); true }.getOrDefault(false)
         for (ci in 0 until coins.length()) {
             val coin = coins.getJSONObject(ci); val id = coin.getString("id")
@@ -109,6 +112,7 @@ object Scanner {
                         for (e in ev) { if (e.entry || e.i < start) continue
                             val r = ((e.price / e.entryPrice - 1) * e.dir - 2 * fee) * 100; n++; if (r > 0) { wins++; gw += r } else gl -= r; sum += r
                             if (cs[minOf(e.i, cs.size - 1)].t >= t7) { n7++; sum7 += r } }
+                        if (n > 0) { val g = agg.getOrPut(st.optString("id")) { Agg() }; g.n += n; g.sum += sum; g.sum7 += sum7; g.coins[id] = (g.coins[id] ?: 0.0) + sum }
                         if (n < minOps || sum <= 0) continue
                         all.add(JSONObject().put("id", id).put("name", coin.optString("name", id)).put("tf", tf).put("strat", st.optString("id")).put("stratName", st.optString("name"))
                             .put("exit", ex).put("n", n).put("hit", Math.round(wins * 100.0 / n).toInt()).put("sum", sum).put("days", span).put("perDay", if (span > 0) sum / span else 0.0)
@@ -120,6 +124,12 @@ object Scanner {
         // primeiro as que acertam a meta de acerto, depois pelo lucro por dia
         val top = all.sortedWith(compareByDescending<JSONObject> { it.getInt("hit") >= minHit }.thenByDescending { it.getDouble("perDay") }).take(if (days > 0) 400 else 15)
         val rep = JSONObject().put("t", System.currentTimeMillis()).put("tested", tested).put("found", all.size).put("minHit", minHit).put("items", JSONArray(top))
+        // aprovada = lucro no total, nas 2 semanas (8–15 dias e últimos 7) e em pelo menos 55% das criptos, com 30+ operações
+        val gate = JSONArray(); var bestId = ""; var bestPer = -1e9
+        for ((sid, g) in agg) { val cp = g.coins.values.count { it > 0 }; val per = if (g.n > 0) g.sum / g.n else 0.0
+            if (per > bestPer) { bestPer = per; bestId = sid }
+            if (g.n >= 30 && g.sum > 0 && g.sum7 > 0 && g.sum - g.sum7 > 0 && cp >= g.coins.size * 0.55) gate.put(sid) }
+        rep.put("gate", gate).put("gateN", agg.size).put("gateBest", bestId).put("gateBestPer", bestPer)
         if (days > 0) return rep
         sp(ctx).edit().putString("report", rep.toString()).putString("day", today()).apply()
         saveHist(ctx, rep, "Relatório do dia", JSONArray())

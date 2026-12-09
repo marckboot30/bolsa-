@@ -40,7 +40,8 @@ object Turnos {
     fun status(ctx: Context): String {
         val h = hour(); val on = enabled(ctx)
         return JSONObject().put("on", on).put("paused", on && pausedHour(h)).put("hour", h)
-            .put("last", sp(ctx).getString("lastMsg", "")).put("lastT", sp(ctx).getLong("lastT", 0)).toString()
+            .put("last", sp(ctx).getString("lastMsg", "")).put("lastT", sp(ctx).getLong("lastT", 0))
+            .put("gateOpen", sp(ctx).getBoolean("gateOpen", true)).put("gateMsg", sp(ctx).getString("gateMsg", "")).put("gateT", sp(ctx).getLong("gateT", 0)).toString()
     }
 
     /** Chamado pela vigia a cada volta. Devolve true se fez algo pesado. */
@@ -110,10 +111,26 @@ object Turnos {
         val items = rep.optJSONArray("items") ?: JSONArray()
         val minHit = c.optDouble("minHit", 75.0); val minFreq = c.optDouble("minFreq", 1.0); val topN = c.optInt("topN", 10); val quote = c.optString("quote", "USDT")
         // lucro por dia, com 10+ operações e ganhos maiores que as perdas (ganho÷perda ≥ 1,3)
-        val all = (0 until items.length()).map { items.getJSONObject(it) }
+        var all = (0 until items.length()).map { items.getJSONObject(it) }
             .filter { it.optDouble("sum") > 0 && it.optInt("n") >= 10 && it.optDouble("pf") >= 1.3 && it.optDouble("opd") >= minFreq && it.optString("id").endsWith(quote)
                 // rodada 2: também precisa estar dando lucro nos últimos 7 dias (ainda funciona agora)
                 && (!c.optBoolean("f7", true) || (it.optInt("n7") > 0 && it.optDouble("sum7") > 0)) }
+        val turno0 = if (id.endsWith("-11")) "13h" else "07h"
+        if (c.optBoolean("gate", true)) {
+            val gate = rep.optJSONArray("gate") ?: JSONArray(); val ok = (0 until gate.length()).map { gate.getString(it) }.toHashSet()
+            val was = sp(ctx).getBoolean("gateOpen", true)
+            val gm = if (ok.isEmpty()) "Nenhuma das ${rep.optInt("gateN")} estratégias deu lucro na maioria das criptos nas 2 últimas semanas."
+                     else "${ok.size} estratégia(s) com vantagem nas 2 últimas semanas: " + (0 until c.optJSONArray("strats")!!.length()).map { c.optJSONArray("strats")!!.getJSONObject(it) }.filter { it.optString("id") in ok }.joinToString(", ") { it.optString("name") }
+            sp(ctx).edit().putBoolean("gateOpen", ok.isNotEmpty()).putString("gateMsg", gm).putLong("gateT", System.currentTimeMillis()).apply()
+            if (ok.isEmpty()) {
+                applyPick(ctx, emptyList(), c.optJSONObject("tpl") ?: JSONObject(), c.optBoolean("vigiaTop", true))
+                setLast(ctx, "🔒 Trava do auditor: mercado sem vantagem. Robôs parados.")
+                if (was) notify("turno|trava|$id", "🔒 Mercado sem vantagem: robôs parados", gm + " Fico de fora e confiro de novo no turno das " + (if (turno0 == "13h") "07h" else "13h") + ".")
+                return
+            }
+            if (!was) notify("turno|destrava|$id", "✅ O mercado voltou a ter vantagem", gm + " O analista volta a ligar robôs, só com essas estratégias.")
+            all = all.filter { it.optString("strat") in ok }
+        }
         val seen = HashSet<String>()
         val pick = all.sortedByDescending { it.optDouble("perDay") }.filter { seen.add(it.optString("id")) }.take(topN)
         val turno = if (id.endsWith("-11")) "13h" else "07h"

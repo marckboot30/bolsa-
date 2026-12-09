@@ -290,6 +290,10 @@
 </div></div>
 <div class="sheet" id="aud"><div class="box">
   <div class="optTop"><h2 style="margin:0;flex:1">🧪 Auditor do analista</h2><button class="iconbtn" id="audClose">✕</button></div>
+  <div id="audGateBox" style="background:#141b29;border-radius:14px;padding:12px;margin:8px 0 10px">
+    <div class="sw" style="margin:0"><span><b>🔒 Trava do auditor</b><br><small class="mut">Em cada análise de turno, o analista só liga robôs se alguma estratégia deu lucro na maioria das criptos nas 2 últimas semanas. Senão, fica tudo parado.</small></span><input type="checkbox" id="audGate"></div>
+    <p id="audGateSt" style="font-size:13px;margin:8px 0 0"></p>
+  </div>
   <p class="mut" style="font-size:13px;margin:6px 0 10px">Volta no tempo e, dia por dia, escolhe as criptos <b>do jeito que o analista escolhe</b> (com os 15 dias anteriores). Depois confere como essas escolhas foram <b>no dia seguinte</b>, que ele não viu. Mostra se o jeito de escolher tem vantagem de verdade.</p>
   <label>Período testado</label><div class="seg" id="audDays"></div>
   <label>Tempos gráficos (mais tempos = mais demorado)</label><div id="audTfs" style="display:flex;flex-wrap:wrap;gap:6px"></div>
@@ -1283,7 +1287,9 @@ function renderLive() {
   const tline = T.on ? (T.paused ? '<div class="tbar pz">⏸ Pausa para análise · robôs voltam às ' + (hh === 11 || hh === 12 ? "13h" : "07h") + '</div>'
     : '<div class="tbar">⏰ Turno até às ' + (hh >= 1 && hh < 11 ? "11h" : "23h") + (T.last ? ' · ' + T.last : '') + '</div>') : '';
   const btcWarn = protCfg().btcOn && btcNow === false ? '<div style="font-size:12px;color:#ffb3bc;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">₿ <b>Bitcoin em queda</b> (abaixo da média 21 no 1 h): os robôs <b>não compram</b> até ele voltar a subir.</div>' : '';
-  const trnWarn = btcWarn + (cfg.turnos ? '' : '<div style="font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">⚠️ <b>Turnos desligados</b>: o robô opera 24 h e <b>não fecha</b> às 11h e às 23h. Ligue em ⏰ Turnos automáticos.</div>');
+  let gst = {}; if (cfg.audGate !== false && window.Android && Android.turnosStatus) { if (!window._gst || Date.now() - window._gst.at > 30000) window._gst = { at: Date.now(), v: turnosState() }; gst = window._gst.v; }
+  const gateWarn = gst.gateT && gst.gateOpen === false ? '<div style="font-size:12px;color:#ff8a8a;background:rgba(255,84,104,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">🔒 <b>Trava do auditor:</b> mercado sem vantagem, o analista não liga robôs. ' + (gst.gateMsg || "") + '</div>' : '';
+  const trnWarn = gateWarn + btcWarn + (cfg.turnos ? '' : '<div style="font-size:12px;color:#ffd166;background:rgba(255,209,102,.1);border-radius:8px;padding:6px 8px;margin-bottom:6px">⚠️ <b>Turnos desligados</b>: o robô opera 24 h e <b>não fecha</b> às 11h e às 23h. Ligue em ⏰ Turnos automáticos.</div>');
   el.innerHTML = tline + trnWarn + '<div class="hd" id="liveHd" style="cursor:pointer"><span>🤖 ' + rs.length + ' ROBÔS · ' + (real ? '<b class="down">REAL</b>' : 'TESTE') + ' · <b style="color:#e6e9ef">' + opens + ' comprado' + (opens === 1 ? '' : 's') + '</b></span><b class="' + (tot >= 0 ? "up" : "down") + '">Hoje ' + (tot >= 0 ? "+" : "−") + Math.abs(tot).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' <span class="mut">' + (exp ? "▴" : "▾") + '</span></b></div>' +
     (exp ? rows : openRows + (chips ? (liveIdle ? '<div class="lchips">' + chips + '</div>' : '') + (liveIdle ? '<p class="mut" style="font-size:11px;margin:4px 0 0">🤖 verde = Analista · 🔬📌 azul = Descobrir / você · ✋ cinza = manual</p>' : '') + '<button class="chip" id="liveIdleBtn" style="width:100%;margin-top:6px;font-size:12px">👀 ' + idleN + ' robôs vigiando, esperando sinal ' + (liveIdle ? '▴ esconder' : '▾ ver') + '</button>' : ''));
   const lib = document.getElementById("liveIdleBtn"); if (lib) lib.onclick = ev => { ev.stopPropagation(); liveIdle = !liveIdle; renderLive(); };
@@ -1581,7 +1587,13 @@ function renderPins() { const el = document.getElementById("pinList"); if (!el) 
 // Refaz, dia por dia, a escolha do analista (janela de 15 dias, filtros) e mede o resultado no dia seguinte (fora da amostra).
 let auditBtc = null; const audCfg = { days: 30, tfs: ["15m", "30m", "60m"] };
 const usdTxt = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function audUI() {
+function audGateUI() { const el = document.getElementById("audGateSt"); document.getElementById("audGate").checked = cfg.audGate !== false;
+  if (cfg.audGate === false) { el.innerHTML = '<span class="down">Desligada: o analista liga robôs mesmo sem vantagem comprovada.</span>'; return; }
+  const t = window.Android && Android.turnosStatus ? turnosState() : {};
+  if (!t.gateT) { el.innerHTML = '<span class="mut">Ainda sem resultado: a trava confere na próxima análise de turno (06h ou 11h).</span>'; return; }
+  const when = new Date(t.gateT).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  el.innerHTML = (t.gateOpen ? '<b class="up">✅ Liberado</b> · ' : '<b class="down">⛔ Robôs parados: mercado sem vantagem</b> · ') + '<small class="mut">' + when + '</small><br><small>' + (t.gateMsg || "") + '</small>'; }
+function audUI() { audGateUI();
   document.getElementById("audDays").innerHTML = [30, 60].map(d => '<button data-ad="' + d + '" class="' + (audCfg.days === d ? "on" : "") + '">' + d + ' dias</button>').join("");
   document.getElementById("audTfs").innerHTML = TFS.filter(t => !["1m", "2m", "3m", "1d"].includes(t.id)).map(t => '<button class="chip" data-at="' + t.id + '" style="padding:6px 12px' + (audCfg.tfs.includes(t.id) ? ';background:#2b6cff;color:#fff' : '') + '">' + t.label + '</button>').join("");
   document.querySelectorAll("[data-ad]").forEach(b => b.onclick = () => { audCfg.days = +b.dataset.ad; audUI(); });
@@ -1768,6 +1780,7 @@ function checkUpd(manual) { if (!(window.Android && Android.checkUpdate)) { if (
 document.getElementById("audOpen").onclick = () => { document.getElementById("menu").classList.remove("open"); audUI(); document.getElementById("aud").classList.add("open"); };
 document.getElementById("audClose").onclick = () => document.getElementById("aud").classList.remove("open");
 document.getElementById("audRun").onclick = () => audRun("one");
+document.getElementById("audGate").onchange = e => { cfg.audGate = e.target.checked; store.set("cfg", cfg); syncTurnos(); audGateUI(); };
 document.getElementById("audCmp").onclick = () => audRun("cmp");
 document.getElementById("audRank").onclick = () => audRun("rank");
 document.getElementById("updCheck").onclick = () => { document.getElementById("menu").classList.remove("open"); window.scrollTo({ top: 0, behavior: "smooth" }); updGoNow = true; checkUpd(true); };
@@ -1933,7 +1946,7 @@ function syncTurnos() {
   const tpl = mapW({ id: "BTCUSDT", tf: "15m", src: "binance", robot: true }); ["id", "tf", "name", "strat", "stratName", "exit", "origin", "pin"].forEach(k => delete tpl[k]);
   Android.setTurnos(JSON.stringify({ on: !!cfg.turnos, days: cfg.turnoDays || 15, minHit: 75, minFreq: cfg.minFreq != null ? cfg.minFreq : 1, topN: topNv(),
     quote: cfg.repQuote || "USDT", coins: assets().filter(a => a.crypto && a.id.endsWith(cfg.repQuote || "USDT")).map(a => ({ id: a.id, name: parts(a).t })),
-    btcFilter: protCfg().btcOn, tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly && !s.noAuto), tpl, vigiaTop: cfg.vigiaTop !== false,
+    btcFilter: protCfg().btcOn, gate: cfg.audGate !== false, tfs: ["5m", "10m", "15m", "20m", "30m", "40m", "60m"], strats: optStrats().filter(s => !s.intradayOnly && !s.noAuto), tpl, vigiaTop: cfg.vigiaTop !== false,
     pins: (cfg.pins || []).map(p => ({ id: p.id, tf: p.tf, name: p.name, exit: moneyExit() ? "money" : p.exit, st: STRATS.find(x => x.id === p.strat) })).filter(p => p.st),
     exits: moneyExit() ? ["money"] : ["auto", "atr", "atr2"], tpPct: (moneyExit() || {}).tpPct || 0, slPct: (moneyExit() || {}).slPct || 0 }));
 }
